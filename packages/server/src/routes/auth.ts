@@ -121,6 +121,12 @@ router.post('/forgot-password', validateRequest(forgotPasswordSchema), async (re
       .values({ userId: user.id, tokenHash, expiresAt })
       .run();
 
+    // Log reset link in development for testing
+    if (process.env.NODE_ENV !== 'production') {
+      const clientUrl = process.env.CLIENT_URL || 'http://localhost:5173';
+      console.log(`[ForgotPassword] Reset link: ${clientUrl}/reset-password/${rawToken}`);
+    }
+
     // Send email via Resend
     if (process.env.RESEND_API_KEY) {
       const resend = new Resend(process.env.RESEND_API_KEY);

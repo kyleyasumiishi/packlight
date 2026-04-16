@@ -26,4 +26,12 @@ export interface CreateTripInput {
   notes?: string;
 }
 
-export type UpdateTripInput = Partial<CreateTripInput>;
+export interface UpdateTripInput {
+  name?: string;
+  destination?: string | null;
+  description?: string | null;
+  coverImageUrl?: string | null;
+  startDate?: string | null;
+  endDate?: string | null;
+  notes?: string | null;
+}

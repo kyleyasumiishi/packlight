@@ -6,6 +6,8 @@ import cors from 'cors';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import { authRouter } from './routes/auth.js';
+import { tripsRouter } from './routes/trips.js';
+import { shareRouter } from './routes/share.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { globalLimiter, authLimiter, forgotPasswordLimiter } from './middleware/rateLimiter.js';
 
@@ -42,6 +44,12 @@ app.use('/api/auth/register', authLimiter);
 app.use('/api/auth/forgot-password', forgotPasswordLimiter);
 app.use('/api/auth/reset-password', authLimiter);
 app.use('/api/auth', authRouter);
+
+// Trip routes
+app.use('/api/trips', tripsRouter);
+
+// Public share routes (no auth)
+app.use('/api/share', shareRouter);
 
 // Production: serve client SPA
 if (process.env.NODE_ENV === 'production') {
