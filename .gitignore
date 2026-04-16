@@ -9,3 +9,4 @@ packlight-test.db
 *.db-shm
 *.db-wal
 .claude/
+FUTURE_IDEAS.md
