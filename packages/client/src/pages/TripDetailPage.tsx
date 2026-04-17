@@ -1,12 +1,29 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import type { Trip, UpdateTripInput } from 'shared';
+import {
+  DndContext,
+  closestCenter,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from '@dnd-kit/core';
+import {
+  SortableContext,
+  sortableKeyboardCoordinates,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
+import type { Trip, UpdateTripInput, PackingList } from 'shared';
 import { getTrip, updateTrip, deleteTrip } from '../api/trips.js';
+import { getLists, createList, reorderLists } from '../api/lists.js';
 import { CoverImage } from '../components/ui/CoverImage.js';
 import { TripWeather } from '../components/trips/TripWeather.js';
 import { TripForm } from '../components/trips/TripForm.js';
 import { TripCopyButton } from '../components/trips/TripCopyButton.js';
 import { ShareTripButton } from '../components/trips/ShareTripButton.js';
+import { SortableListCard } from '../components/lists/SortableListCard.js';
+import { ListForm } from '../components/lists/ListForm.js';
 
 function formatDateRange(start: string | null, end: string | null): string {
   if (!start && !end) return '';
@@ -23,10 +40,17 @@ export function TripDetailPage() {
   const { tripId } = useParams();
   const navigate = useNavigate();
   const [trip, setTrip] = useState<Trip | null>(null);
+  const [lists, setLists] = useState<PackingList[]>([]);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [showCreateList, setShowCreateList] = useState(false);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
 
   const loadTrip = useCallback(async () => {
     if (!tripId) return;
@@ -40,9 +64,61 @@ export function TripDetailPage() {
     }
   }, [tripId, navigate]);
 
+  const loadLists = useCallback(async () => {
+    if (!tripId) return;
+    try {
+      const data = await getLists(tripId);
+      setLists(data);
+    } catch {
+      // ignore
+    }
+  }, [tripId]);
+
   useEffect(() => {
     loadTrip();
-  }, [loadTrip]);
+    loadLists();
+  }, [loadTrip, loadLists]);
+
+  async function handleCreateList(name: string) {
+    if (!tripId) return;
+    try {
+      await createList(tripId, { name });
+      setShowCreateList(false);
+      await loadLists();
+    } catch {
+      // Keep form open so user can retry
+    }
+  }
+
+  async function handleDragEnd(event: DragEndEvent) {
+    const { active, over } = event;
+    if (!over || active.id === over.id || !tripId) return;
+
+    const oldIndex = lists.findIndex((l) => String(l.id) === active.id);
+    const newIndex = lists.findIndex((l) => String(l.id) === over.id);
+    if (oldIndex === -1 || newIndex === -1) return;
+
+    // Optimistic reorder
+    const reordered = [...lists];
+    const [moved] = reordered.splice(oldIndex, 1);
+    reordered.splice(newIndex, 0, moved);
+    setLists(reordered);
+
+    try {
+      await reorderLists(tripId, reordered.map((l) => l.id));
+    } catch {
+      await loadLists(); // Revert on failure
+    }
+  }
+
+  function getNextListName(): string {
+    const existing = new Set(lists.map((l) => l.name));
+    let n = 1;
+    while (existing.has(`Packing List ${n}`)) {
+      n++;
+    }
+    return `Packing List ${n}`;
+  }
 
   async function handleUpdate(input: UpdateTripInput) {
     if (!tripId) return;
@@ -196,14 +272,61 @@ export function TripDetailPage() {
         </div>
       )}
 
-      {/* Packing Lists section (Phase 4 placeholder) */}
+      {/* Packing Lists */}
       <div className="mt-8">
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Packing Lists</h2>
+          <button
+            onClick={() => setShowCreateList(true)}
+            className="px-3 py-1.5 text-sm bg-emerald-500 text-white rounded-lg font-medium hover:bg-emerald-600 transition-colors"
+          >
+            + New List
+          </button>
         </div>
-        <div className="text-center py-12 bg-gray-50 dark:bg-gray-800/30 rounded-lg border border-dashed border-gray-300 dark:border-gray-700">
-          <p className="text-gray-500 dark:text-gray-400">Packing lists coming in Phase 4.</p>
-        </div>
+
+        {showCreateList && (
+          <div className="mb-4">
+            <ListForm
+              initialName={getNextListName()}
+              onSubmit={handleCreateList}
+              onCancel={() => setShowCreateList(false)}
+              submitLabel="Create"
+            />
+          </div>
+        )}
+
+        {lists.length === 0 && !showCreateList ? (
+          <div className="text-center py-12 bg-gray-50 dark:bg-gray-800/30 rounded-lg border border-dashed border-gray-300 dark:border-gray-700">
+            <p className="text-gray-500 dark:text-gray-400 mb-3">No packing lists yet.</p>
+            <button
+              onClick={() => setShowCreateList(true)}
+              className="px-4 py-2 text-sm bg-emerald-500 text-white rounded-lg font-medium hover:bg-emerald-600 transition-colors"
+            >
+              Create Your First List
+            </button>
+          </div>
+        ) : (
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragEnd={handleDragEnd}
+          >
+            <SortableContext
+              items={lists.map((l) => String(l.id))}
+              strategy={verticalListSortingStrategy}
+            >
+              <div className="space-y-2">
+                {lists.map((list) => (
+                  <SortableListCard
+                    key={list.id}
+                    list={list}
+                    tripId={tripId!}
+                  />
+                ))}
+              </div>
+            </SortableContext>
+          </DndContext>
+        )}
       </div>
     </div>
   );

@@ -7,6 +7,8 @@ import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import { authRouter } from './routes/auth.js';
 import { tripsRouter } from './routes/trips.js';
+import { listsRouter } from './routes/lists.js';
+import { sectionsRouter } from './routes/sections.js';
 import { itemsRouter } from './routes/items.js';
 import { shareRouter } from './routes/share.js';
 import { errorHandler } from './middleware/errorHandler.js';
@@ -48,6 +50,12 @@ app.use('/api/auth', authRouter);
 
 // Trip routes
 app.use('/api/trips', tripsRouter);
+
+// List routes (nested under trips)
+app.use('/api/trips/:tripId/lists', listsRouter);
+
+// Section routes (nested under lists)
+app.use('/api/trips/:tripId/lists/:listId/sections', sectionsRouter);
 
 // Item routes
 app.use('/api/items', itemsRouter);
