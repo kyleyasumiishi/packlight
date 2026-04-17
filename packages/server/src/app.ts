@@ -7,6 +7,7 @@ import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import { authRouter } from './routes/auth.js';
 import { tripsRouter } from './routes/trips.js';
+import { itemsRouter } from './routes/items.js';
 import { shareRouter } from './routes/share.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { globalLimiter, authLimiter, forgotPasswordLimiter } from './middleware/rateLimiter.js';
@@ -47,6 +48,9 @@ app.use('/api/auth', authRouter);
 
 // Trip routes
 app.use('/api/trips', tripsRouter);
+
+// Item routes
+app.use('/api/items', itemsRouter);
 
 // Public share routes (no auth)
 app.use('/api/share', shareRouter);

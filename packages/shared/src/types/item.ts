@@ -25,4 +25,12 @@ export interface CreateItemInput {
   category?: string;
 }
 
-export type UpdateItemInput = Partial<CreateItemInput>;
+export interface UpdateItemInput {
+  name?: string;
+  description?: string | null;
+  weight?: number | null;
+  weightUnit?: WeightUnit | null;
+  photoUrl?: string | null;
+  notes?: string | null;
+  category?: string | null;
+}
