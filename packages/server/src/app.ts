@@ -12,6 +12,8 @@ import { sectionsRouter } from './routes/sections.js';
 import { itemsRouter } from './routes/items.js';
 import { listItemsRouter } from './routes/listItems.js';
 import { shareRouter } from './routes/share.js';
+import { apiKeysRouter } from './routes/apiKeys.js';
+import { mcpRouter } from './routes/mcp.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { globalLimiter, authLimiter, forgotPasswordLimiter } from './middleware/rateLimiter.js';
 
@@ -63,6 +65,12 @@ app.use('/api/trips/:tripId/lists/:listId/list-items', listItemsRouter);
 
 // Item routes
 app.use('/api/items', itemsRouter);
+
+// API key routes
+app.use('/api/keys', apiKeysRouter);
+
+// MCP routes (API key auth, not cookie auth)
+app.use('/mcp', mcpRouter);
 
 // Public share routes (no auth)
 app.use('/api/share', shareRouter);

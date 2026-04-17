@@ -6,7 +6,7 @@
   "main": "dist/server.js",
   "exports": {
     ".": "./dist/server.js",
-    "./api/client": "./dist/api/client.js"
+    "./api/client": "./dist/apiClient.js"
   },
   "scripts": {
     "dev": "tsx src/index.ts",
@@ -16,7 +16,8 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.0.0",
     "dotenv": "^16.3.0",
-    "shared": "*"
+    "shared": "*",
+    "zod": "^3.22.0"
   },
   "devDependencies": {
     "typescript": "^5.4.0",
