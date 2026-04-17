@@ -3,6 +3,8 @@ import type { Item, CreateItemInput, UpdateItemInput } from 'shared';
 import { getItems, createItem, getCategories } from '../api/items.js';
 import { ItemCard } from '../components/items/ItemCard.js';
 import { ItemForm } from '../components/items/ItemForm.js';
+import { Pagination } from '../components/ui/Pagination.js';
+import { useItemsPerPage, paginate } from '../hooks/usePerPage.js';
 
 type SortOption = 'recent' | 'name_asc' | 'name_desc' | 'weight_asc' | 'weight_desc';
 
@@ -15,7 +17,16 @@ export function ItemsPage() {
   const [categoryFilter, setCategoryFilter] = useState('');
   const [sortBy, setSortBy] = useState<SortOption>('recent');
   const [categories, setCategories] = useState<string[]>([]);
+  const [page, setPage] = useState(1);
+  const { perPage } = useItemsPerPage();
   const debounceRef = useRef<ReturnType<typeof setTimeout>>();
+
+  const { pageItems, totalPages, clampedPage } = paginate(items, page, perPage);
+
+  // Auto-correct page if it's out of bounds (e.g. after filtering reduces results)
+  useEffect(() => {
+    if (clampedPage !== page) setPage(clampedPage);
+  }, [clampedPage, page]);
 
   // Debounce search input
   useEffect(() => {
@@ -56,6 +67,11 @@ export function ItemsPage() {
   useEffect(() => {
     loadCategories();
   }, [loadCategories]);
+
+  // Reset to page 1 when filters or perPage change
+  useEffect(() => {
+    setPage(1);
+  }, [debouncedSearch, categoryFilter, sortBy, perPage]);
 
   async function handleCreate(input: CreateItemInput | UpdateItemInput) {
     await createItem(input as CreateItemInput);
@@ -154,11 +170,14 @@ export function ItemsPage() {
           )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {items.map((item) => (
-            <ItemCard key={item.id} item={item} />
-          ))}
-        </div>
+        <>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {pageItems.map((item) => (
+              <ItemCard key={item.id} item={item} />
+            ))}
+          </div>
+          <Pagination page={page} totalPages={totalPages} onPageChange={setPage} />
+        </>
       )}
     </div>
   );

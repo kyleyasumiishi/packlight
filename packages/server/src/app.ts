@@ -13,6 +13,7 @@ import { itemsRouter } from './routes/items.js';
 import { listItemsRouter } from './routes/listItems.js';
 import { shareRouter } from './routes/share.js';
 import { apiKeysRouter } from './routes/apiKeys.js';
+import { exportRouter } from './routes/export.js';
 import { mcpRouter } from './routes/mcp.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { globalLimiter, authLimiter, forgotPasswordLimiter } from './middleware/rateLimiter.js';
@@ -68,6 +69,9 @@ app.use('/api/items', itemsRouter);
 
 // API key routes
 app.use('/api/keys', apiKeysRouter);
+
+// Export routes
+app.use('/api/export', exportRouter);
 
 // MCP routes (API key auth, not cookie auth)
 app.use('/mcp', mcpRouter);

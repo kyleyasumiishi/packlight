@@ -3,11 +3,22 @@ import type { Trip, CreateTripInput, UpdateTripInput } from 'shared';
 import { getTrips, createTrip } from '../api/trips.js';
 import { TripCard } from '../components/trips/TripCard.js';
 import { TripForm } from '../components/trips/TripForm.js';
+import { Pagination } from '../components/ui/Pagination.js';
+import { useTripsPerPage, paginate } from '../hooks/usePerPage.js';
 
 export function TripsPage() {
   const [trips, setTrips] = useState<Trip[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
+  const [page, setPage] = useState(1);
+  const { perPage } = useTripsPerPage();
+
+  const { pageItems, totalPages, clampedPage } = paginate(trips, page, perPage);
+
+  // Auto-correct page if it's out of bounds (e.g. after deleting items)
+  useEffect(() => {
+    if (clampedPage !== page) setPage(clampedPage);
+  }, [clampedPage, page]);
 
   const loadTrips = useCallback(async () => {
     try {
@@ -23,6 +34,11 @@ export function TripsPage() {
   useEffect(() => {
     loadTrips();
   }, [loadTrips]);
+
+  // Reset to page 1 when perPage changes
+  useEffect(() => {
+    setPage(1);
+  }, [perPage]);
 
   async function handleCreate(input: CreateTripInput | UpdateTripInput) {
     await createTrip(input as CreateTripInput);
@@ -76,11 +92,14 @@ export function TripsPage() {
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {trips.map((trip) => (
-            <TripCard key={trip.id} trip={trip} />
-          ))}
-        </div>
+        <>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {pageItems.map((trip) => (
+              <TripCard key={trip.id} trip={trip} />
+            ))}
+          </div>
+          <Pagination page={page} totalPages={totalPages} onPageChange={setPage} />
+        </>
       )}
     </div>
   );

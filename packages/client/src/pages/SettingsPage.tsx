@@ -5,6 +5,21 @@ import { useAuth } from '../contexts/AuthContext.js';
 import type { ApiKey } from 'shared';
 import type { ApiKeyWithRawKey } from '../api/apiKeys.js';
 import { listApiKeys, createApiKey, deleteApiKey } from '../api/apiKeys.js';
+import { client } from '../utils/client.js';
+import {
+  exportItemsCsv,
+  exportItemsJson,
+  exportAllTripsCsv,
+  exportAllTripsJson,
+} from '../api/export.js';
+import { useItemsPerPage, useTripsPerPage, type PerPageOption } from '../hooks/usePerPage.js';
+
+const PER_PAGE_OPTIONS: { value: PerPageOption; label: string }[] = [
+  { value: 25, label: '25' },
+  { value: 50, label: '50' },
+  { value: 100, label: '100' },
+  { value: 'max', label: 'Max' },
+];
 
 export function SettingsPage() {
   const { theme, toggleTheme } = useTheme();
@@ -19,6 +34,15 @@ export function SettingsPage() {
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
+
+  // Per-page settings
+  const { perPage: itemsPerPage, setPerPage: setItemsPerPage } = useItemsPerPage();
+  const { perPage: tripsPerPage, setPerPage: setTripsPerPage } = useTripsPerPage();
+
+  // Account deletion state
+  const [showDeleteAccount, setShowDeleteAccount] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deleting, setDeleting] = useState(false);
 
   const fetchKeys = useCallback(async () => {
     try {
@@ -74,6 +98,17 @@ export function SettingsPage() {
     setTimeout(() => setCopied(false), 2000);
   };
 
+  const handleDeleteAccount = async () => {
+    setDeleting(true);
+    try {
+      await client('/api/auth/account', { method: 'DELETE' });
+      // Full page reload to clear all auth state and caches
+      window.location.href = '/';
+    } catch {
+      setDeleting(false);
+    }
+  };
+
   return (
     <div className="max-w-2xl mx-auto px-4 py-8 pb-24 md:pb-8">
       <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-6">Settings</h1>
@@ -97,6 +132,95 @@ export function SettingsPage() {
                 theme === 'dark' ? 'translate-x-6' : 'translate-x-1'
               }`} />
             </button>
+          </div>
+        </div>
+
+        {/* Display */}
+        <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 p-6">
+          <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Display</h2>
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-medium text-gray-900 dark:text-white">Items per page</p>
+                <p className="text-xs text-gray-500 dark:text-gray-500">Number of items shown on the catalog page</p>
+              </div>
+              <select
+                value={String(itemsPerPage)}
+                onChange={(e) => setItemsPerPage(e.target.value === 'max' ? 'max' : Number(e.target.value) as 25 | 50 | 100)}
+                className="px-3 py-1.5 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              >
+                {PER_PAGE_OPTIONS.map((opt) => (
+                  <option key={String(opt.value)} value={String(opt.value)}>{opt.label}</option>
+                ))}
+              </select>
+            </div>
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-medium text-gray-900 dark:text-white">Trips per page</p>
+                <p className="text-xs text-gray-500 dark:text-gray-500">Number of trips shown on the trips page</p>
+              </div>
+              <select
+                value={String(tripsPerPage)}
+                onChange={(e) => setTripsPerPage(e.target.value === 'max' ? 'max' : Number(e.target.value) as 25 | 50 | 100)}
+                className="px-3 py-1.5 text-sm rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              >
+                {PER_PAGE_OPTIONS.map((opt) => (
+                  <option key={String(opt.value)} value={String(opt.value)}>{opt.label}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </div>
+
+        {/* Export Data */}
+        <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 p-6">
+          <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">Export Data</h2>
+          <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
+            Download your data as CSV or JSON. Your data is always yours.
+          </p>
+
+          <div className="space-y-3">
+            <div className="flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-800 rounded-lg">
+              <div>
+                <p className="text-sm font-medium text-gray-900 dark:text-white">All Trips</p>
+                <p className="text-xs text-gray-500 dark:text-gray-500">All trips with lists, sections, and items</p>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  onClick={exportAllTripsCsv}
+                  className="px-3 py-1.5 text-xs font-medium bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-300 dark:hover:bg-gray-600 transition-colors"
+                >
+                  CSV
+                </button>
+                <button
+                  onClick={exportAllTripsJson}
+                  className="px-3 py-1.5 text-xs font-medium bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-300 dark:hover:bg-gray-600 transition-colors"
+                >
+                  JSON
+                </button>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-800 rounded-lg">
+              <div>
+                <p className="text-sm font-medium text-gray-900 dark:text-white">Item Catalog</p>
+                <p className="text-xs text-gray-500 dark:text-gray-500">All items with categories, weights, and usage counts</p>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  onClick={exportItemsCsv}
+                  className="px-3 py-1.5 text-xs font-medium bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-300 dark:hover:bg-gray-600 transition-colors"
+                >
+                  CSV
+                </button>
+                <button
+                  onClick={exportItemsJson}
+                  className="px-3 py-1.5 text-xs font-medium bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-300 dark:hover:bg-gray-600 transition-colors"
+                >
+                  JSON
+                </button>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -180,16 +304,74 @@ export function SettingsPage() {
           )}
         </div>
 
-        {/* Logout — visible on mobile since the top nav is hidden */}
-        <div className="md:hidden bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 p-6">
-          <button
-            onClick={handleLogout}
-            className="w-full py-2 rounded-lg border border-red-300 dark:border-red-800 text-red-500 text-sm font-medium hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
-          >
-            Log out
-          </button>
+        {/* Account */}
+        <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 p-6">
+          <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Account</h2>
+
+          {/* Logout — visible on mobile since the top nav is hidden */}
+          <div className="md:hidden mb-4">
+            <button
+              onClick={handleLogout}
+              className="w-full py-2 rounded-lg border border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 text-sm font-medium hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+            >
+              Log out
+            </button>
+          </div>
+
+          {/* Delete account */}
+          <div>
+            <p className="text-sm text-gray-600 dark:text-gray-400 mb-3">
+              Permanently delete your account and all associated data. This action cannot be undone.
+            </p>
+            <button
+              onClick={() => setShowDeleteAccount(true)}
+              className="px-4 py-2 text-sm font-medium border border-red-300 dark:border-red-700 text-red-600 dark:text-red-400 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
+            >
+              Delete Account
+            </button>
+          </div>
         </div>
       </div>
+
+      {/* Delete account confirmation modal */}
+      {showDeleteAccount && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white dark:bg-gray-900 rounded-lg p-6 max-w-sm w-full border border-gray-200 dark:border-gray-800">
+            <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">Delete Account?</h3>
+            <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
+              This will permanently delete your account and all your trips, items, lists, and API keys. This cannot be undone.
+            </p>
+            <p className="text-sm text-gray-600 dark:text-gray-400 mb-3">
+              Type <strong className="text-gray-900 dark:text-white">delete</strong> to confirm:
+            </p>
+            <input
+              type="text"
+              value={deleteConfirmText}
+              onChange={(e) => setDeleteConfirmText(e.target.value)}
+              placeholder="delete"
+              className="w-full px-3 py-2 text-sm bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-red-500 mb-4"
+            />
+            <div className="flex gap-3">
+              <button
+                onClick={handleDeleteAccount}
+                disabled={deleting || deleteConfirmText !== 'delete'}
+                className="flex-1 px-4 py-2 bg-red-500 text-white rounded-lg font-medium hover:bg-red-600 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              >
+                {deleting ? 'Deleting...' : 'Delete Account'}
+              </button>
+              <button
+                onClick={() => {
+                  setShowDeleteAccount(false);
+                  setDeleteConfirmText('');
+                }}
+                className="px-4 py-2 text-gray-600 dark:text-gray-400 border border-gray-300 dark:border-gray-700 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
