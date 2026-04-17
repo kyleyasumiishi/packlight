@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   DndContext,
@@ -14,7 +14,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
-import type { PackingList, ListSection, WeightUnit, UpdateListInput } from 'shared';
+import type { PackingList, ListSection, ListItem, WeightUnit, UpdateListInput } from 'shared';
 import { getList, updateList, deleteList } from '../api/lists.js';
 import {
   getSections,
@@ -23,21 +23,33 @@ import {
   deleteSection as deleteSectionApi,
   reorderSections,
 } from '../api/sections.js';
+import {
+  getListItems,
+  addToList,
+  updateListItem,
+  removeFromList,
+} from '../api/listItems.js';
 import { SortableSection } from '../components/sections/SortableSection.js';
 import { SectionForm } from '../components/sections/SectionForm.js';
 import { SectionToggle } from '../components/lists/SectionToggle.js';
 import { ListWeightSummary } from '../components/lists/ListWeightSummary.js';
+import { ListItemRow } from '../components/listItems/ListItemRow.js';
+import { AddItemDropdown } from '../components/listItems/AddItemDropdown.js';
+import { computeSectionWeight, computeListWeight } from '../hooks/useWeightDisplay.js';
 
 export function ListDetailPage() {
   const { tripId, listId } = useParams();
   const navigate = useNavigate();
   const [list, setList] = useState<PackingList | null>(null);
   const [sections, setSections] = useState<ListSection[]>([]);
+  const [listItemsData, setListItemsData] = useState<ListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [showAddSection, setShowAddSection] = useState(false);
   const [editingName, setEditingName] = useState(false);
   const [nameValue, setNameValue] = useState('');
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [addItemSectionId, setAddItemSectionId] = useState<number | null | undefined>(undefined);
+  const quantityTimers = useRef<Map<number, ReturnType<typeof setTimeout>>>(new Map());
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
@@ -67,10 +79,68 @@ export function ListDetailPage() {
     }
   }, [tripId, listId]);
 
+  const loadListItems = useCallback(async () => {
+    if (!tripId || !listId) return;
+    try {
+      const data = await getListItems(tripId, listId);
+      setListItemsData(data);
+    } catch {
+      // ignore
+    }
+  }, [tripId, listId]);
+
   useEffect(() => {
     loadList();
     loadSections();
-  }, [loadList, loadSections]);
+    loadListItems();
+  }, [loadList, loadSections, loadListItems]);
+
+  // Group items by section
+  const itemsBySection = useMemo(() => {
+    const map = new Map<number | null, ListItem[]>();
+    for (const li of listItemsData) {
+      const key = li.sectionId;
+      const arr = map.get(key) ?? [];
+      arr.push(li);
+      map.set(key, arr);
+    }
+    // Sort items within each section by sortOrder
+    for (const arr of map.values()) {
+      arr.sort((a, b) => a.sortOrder - b.sortOrder);
+    }
+    return map;
+  }, [listItemsData]);
+
+  // Compute weight totals
+  const displayUnit = list?.displayWeightUnit ?? 'lb';
+  const showSections = list?.showSections ?? true;
+  const listWeight = useMemo(
+    () => computeListWeight(listItemsData, displayUnit),
+    [listItemsData, displayUnit],
+  );
+  const packedCount = useMemo(
+    () => listItemsData.filter((li) => li.isPacked).length,
+    [listItemsData],
+  );
+
+  // Flat view: all items ordered by section sortOrder then item sortOrder
+  // Must be above early returns to maintain consistent hook call order
+  const flatItems = useMemo(() => {
+    if (showSections) return [];
+    const sectionOrder = new Map<number | null, number>();
+    for (const s of sections) {
+      sectionOrder.set(s.id, s.sortOrder);
+    }
+    // Uncategorized comes last
+    sectionOrder.set(null, Number.MAX_SAFE_INTEGER);
+
+    return [...listItemsData].sort((a, b) => {
+      const sA = sectionOrder.get(a.sectionId) ?? Number.MAX_SAFE_INTEGER;
+      const sB = sectionOrder.get(b.sectionId) ?? Number.MAX_SAFE_INTEGER;
+      if (sA !== sB) return sA - sB;
+      return a.sortOrder - b.sortOrder;
+    });
+  }, [showSections, listItemsData, sections]);
 
   async function handleUpdateList(input: UpdateListInput) {
     if (!tripId || !listId) return;
@@ -87,7 +157,7 @@ export function ListDetailPage() {
   }
 
   async function handleRenameSave() {
-    if (!editingName) return; // Guard against double-fire (Enter triggers blur)
+    if (!editingName) return;
     setEditingName(false);
     const trimmed = nameValue.trim();
     if (trimmed && trimmed !== list?.name) {
@@ -114,7 +184,6 @@ export function ListDetailPage() {
       await updateSectionApi(tripId, listId, String(sectionId), { name });
       await loadSections();
     } catch {
-      // Reload to reset to server state
       await loadSections();
     }
   }
@@ -124,7 +193,8 @@ export function ListDetailPage() {
     try {
       await deleteSectionApi(tripId, listId, String(sectionId));
       await loadSections();
-      await loadList(); // Refresh stats (items may have moved to Uncategorized)
+      await loadListItems();
+      await loadList();
     } catch {
       // ignore
     }
@@ -148,7 +218,6 @@ export function ListDetailPage() {
     const newIndex = sections.findIndex((s) => String(s.id) === over.id);
     if (oldIndex === -1 || newIndex === -1) return;
 
-    // Optimistic reorder
     const reordered = [...sections];
     const [moved] = reordered.splice(oldIndex, 1);
     reordered.splice(newIndex, 0, moved);
@@ -157,7 +226,76 @@ export function ListDetailPage() {
     try {
       await reorderSections(tripId, listId, reordered.map((s) => s.id));
     } catch {
-      await loadSections(); // Revert on failure
+      await loadSections();
+    }
+  }
+
+  async function handleAddItem(itemId: number, sectionId: number | null) {
+    if (!tripId || !listId) return;
+    await addToList(tripId, listId, { itemId, sectionId });
+    await loadListItems();
+    await loadList();
+  }
+
+  async function handleTogglePacked(listItemId: number) {
+    if (!tripId || !listId) return;
+    const li = listItemsData.find((i) => i.id === listItemId);
+    if (!li) return;
+
+    // Optimistic update
+    setListItemsData((prev) =>
+      prev.map((item) =>
+        item.id === listItemId ? { ...item, isPacked: !item.isPacked } : item,
+      ),
+    );
+
+    try {
+      await updateListItem(tripId, listId, listItemId, { isPacked: !li.isPacked });
+    } catch {
+      // Revert on failure
+      setListItemsData((prev) =>
+        prev.map((item) =>
+          item.id === listItemId ? { ...item, isPacked: li.isPacked } : item,
+        ),
+      );
+    }
+  }
+
+  function handleUpdateQuantity(listItemId: number, quantity: number) {
+    if (!tripId || !listId) return;
+
+    // Optimistic update
+    setListItemsData((prev) =>
+      prev.map((item) =>
+        item.id === listItemId ? { ...item, quantity } : item,
+      ),
+    );
+
+    // Debounce the API call so rapid clicks only send one request
+    const existing = quantityTimers.current.get(listItemId);
+    if (existing) clearTimeout(existing);
+
+    const timer = setTimeout(async () => {
+      quantityTimers.current.delete(listItemId);
+      try {
+        await updateListItem(tripId!, listId!, listItemId, { quantity });
+      } catch {
+        // Reload to get server state on failure
+        await loadListItems();
+      }
+    }, 400);
+
+    quantityTimers.current.set(listItemId, timer);
+  }
+
+  async function handleRemoveItem(listItemId: number) {
+    if (!tripId || !listId) return;
+    try {
+      await removeFromList(tripId, listId, listItemId);
+      await loadListItems();
+      await loadList();
+    } catch {
+      // ignore
     }
   }
 
@@ -172,8 +310,6 @@ export function ListDetailPage() {
   }
 
   if (!list) return null;
-
-  const showSections = list.showSections;
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-8 pb-24 md:pb-8">
@@ -241,10 +377,10 @@ export function ListDetailPage() {
         {/* Weight summary */}
         <div className="mt-2">
           <ListWeightSummary
-            totalWeight={list.totalWeight}
-            displayWeightUnit={list.displayWeightUnit}
-            packedCount={list.packedCount ?? 0}
-            totalCount={list.totalCount ?? 0}
+            totalWeight={listWeight.value}
+            displayWeightUnit={displayUnit}
+            packedCount={packedCount}
+            totalCount={listItemsData.length}
           />
         </div>
       </div>
@@ -282,49 +418,119 @@ export function ListDetailPage() {
               items={sections.map((s) => String(s.id))}
               strategy={verticalListSortingStrategy}
             >
-              {sections.map((section) => (
-                <SortableSection
-                  key={section.id}
-                  section={section}
-                  itemCount={0}
-                  onRename={(name) => handleRenameSection(section.id, name)}
-                  onDelete={() => handleDeleteSection(section.id)}
-                />
-              ))}
+              {sections.map((section) => {
+                const sectionItems = itemsBySection.get(section.id) ?? [];
+                const sectionWeight = computeSectionWeight(sectionItems, displayUnit);
+                return (
+                  <SortableSection
+                    key={section.id}
+                    section={section}
+                    sectionItems={sectionItems}
+                    itemCount={sectionItems.length}
+                    sectionWeight={sectionWeight.formatted}
+                    displayWeightUnit={displayUnit}
+                    onRename={(name) => handleRenameSection(section.id, name)}
+                    onDelete={() => handleDeleteSection(section.id)}
+                    onAddItemClick={() => setAddItemSectionId(section.id)}
+                    addItemDropdownOpen={addItemSectionId === section.id}
+                    onAddItem={handleAddItem}
+                    onCloseAddItem={() => setAddItemSectionId(undefined)}
+                    onTogglePacked={handleTogglePacked}
+                    onUpdateQuantity={handleUpdateQuantity}
+                    onRemoveItem={handleRemoveItem}
+                  />
+                );
+              })}
             </SortableContext>
           </DndContext>
 
           {/* Uncategorized bucket */}
-          <div className="border border-dashed border-gray-300 dark:border-gray-700 rounded-lg mb-3 overflow-hidden">
-            <div className="bg-gray-50 dark:bg-gray-800/30 px-3 py-2 flex items-center gap-2">
-              <h3 className="flex-1 text-sm font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">
-                Uncategorized
-              </h3>
-              {/* + Add item placeholder for Phase 5a */}
-              <button
-                disabled
-                className="p-1 text-gray-300 dark:text-gray-600 cursor-not-allowed"
-                title="Add items coming in Phase 5"
-              >
-                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
-                </svg>
-              </button>
-            </div>
-            <div className="px-4 py-3 text-sm text-gray-400 dark:text-gray-500 text-center">
-              No items yet
-            </div>
-          </div>
+          {(() => {
+            const uncategorizedItems = itemsBySection.get(null) ?? [];
+            const uncatWeight = computeSectionWeight(uncategorizedItems, displayUnit);
+            return (
+              <div className="border border-dashed border-gray-300 dark:border-gray-700 rounded-lg mb-3">
+                <div className="bg-gray-50 dark:bg-gray-800/30 px-3 py-2 flex items-center gap-2">
+                  <h3 className="flex-1 text-sm font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">
+                    Uncategorized
+                  </h3>
+                  <span className="text-xs text-gray-400 dark:text-gray-500">
+                    {uncategorizedItems.length} {uncategorizedItems.length === 1 ? 'item' : 'items'}
+                  </span>
+                  {uncatWeight.value != null && (
+                    <span className="text-xs text-gray-400 dark:text-gray-500 tabular-nums">
+                      {uncatWeight.formatted}
+                    </span>
+                  )}
+                  <button
+                    onClick={() => setAddItemSectionId(null)}
+                    className="p-1 text-emerald-500 hover:text-emerald-600 transition-colors"
+                    title="Add item"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+                    </svg>
+                  </button>
+                </div>
+                {addItemSectionId === null && (
+                  <div className="px-3 py-2">
+                    <AddItemDropdown
+                      sectionId={null}
+                      onAddItem={handleAddItem}
+                      onClose={() => setAddItemSectionId(undefined)}
+                    />
+                  </div>
+                )}
+                {uncategorizedItems.length > 0 ? (
+                  <div>
+                    {uncategorizedItems.map((li) => (
+                      <ListItemRow
+                        key={li.id}
+                        listItem={li}
+                        displayWeightUnit={displayUnit}
+                        onTogglePacked={handleTogglePacked}
+                        onUpdateQuantity={handleUpdateQuantity}
+                        onRemove={handleRemoveItem}
+                        dragDisabled
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  addItemSectionId !== null && (
+                    <div className="px-4 py-3 text-sm text-gray-400 dark:text-gray-500 text-center">
+                      No items yet
+                    </div>
+                  )
+                )}
+              </div>
+            );
+          })()}
         </>
       )}
 
       {/* Flat view */}
       {!showSections && (
-        <div className="border border-dashed border-gray-300 dark:border-gray-700 rounded-lg overflow-hidden">
-          <div className="px-4 py-8 text-sm text-gray-400 dark:text-gray-500 text-center">
-            <p>No items yet. Add items in grouped view.</p>
-            <p className="mt-1 text-xs">Flat view shows all items in a single list. Drag-and-drop is disabled.</p>
-          </div>
+        <div className="border border-gray-200 dark:border-gray-800 rounded-lg overflow-hidden">
+          {flatItems.length > 0 ? (
+            <div>
+              {flatItems.map((li) => (
+                <ListItemRow
+                  key={li.id}
+                  listItem={li}
+                  displayWeightUnit={displayUnit}
+                  onTogglePacked={handleTogglePacked}
+                  onUpdateQuantity={handleUpdateQuantity}
+                  onRemove={handleRemoveItem}
+                  dragDisabled
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="px-4 py-8 text-sm text-gray-400 dark:text-gray-500 text-center">
+              <p>No items yet. Add items in grouped view.</p>
+              <p className="mt-1 text-xs">Flat view shows all items in a single list. Drag-and-drop is disabled.</p>
+            </div>
+          )}
         </div>
       )}
 

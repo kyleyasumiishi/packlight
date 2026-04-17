@@ -10,6 +10,7 @@ import { tripsRouter } from './routes/trips.js';
 import { listsRouter } from './routes/lists.js';
 import { sectionsRouter } from './routes/sections.js';
 import { itemsRouter } from './routes/items.js';
+import { listItemsRouter } from './routes/listItems.js';
 import { shareRouter } from './routes/share.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { globalLimiter, authLimiter, forgotPasswordLimiter } from './middleware/rateLimiter.js';
@@ -56,6 +57,9 @@ app.use('/api/trips/:tripId/lists', listsRouter);
 
 // Section routes (nested under lists)
 app.use('/api/trips/:tripId/lists/:listId/sections', sectionsRouter);
+
+// List item routes (nested under lists)
+app.use('/api/trips/:tripId/lists/:listId/list-items', listItemsRouter);
 
 // Item routes
 app.use('/api/items', itemsRouter);
