@@ -1,7 +1,3 @@
-process.env.NODE_ENV = 'test';
-process.env.JWT_SECRET = 'test-secret';
-process.env.DATABASE_URL = ':memory:';
-
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { geocodeDestination, fetchForecast, fetchClimate, fetchWeather, isWeatherCacheValid } from '../services/weather.js';
 

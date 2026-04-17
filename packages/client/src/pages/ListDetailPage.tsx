@@ -2,11 +2,16 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   DndContext,
-  closestCenter,
+  pointerWithin,
   KeyboardSensor,
   PointerSensor,
+  TouchSensor,
   useSensor,
   useSensors,
+  useDroppable,
+  DragOverlay,
+  type DragStartEvent,
+  type DragOverEvent,
   type DragEndEvent,
 } from '@dnd-kit/core';
 import {
@@ -28,14 +33,66 @@ import {
   addToList,
   updateListItem,
   removeFromList,
+  reorderListItems,
 } from '../api/listItems.js';
 import { SortableSection } from '../components/sections/SortableSection.js';
 import { SectionForm } from '../components/sections/SectionForm.js';
 import { SectionToggle } from '../components/lists/SectionToggle.js';
 import { ListWeightSummary } from '../components/lists/ListWeightSummary.js';
 import { ListItemRow } from '../components/listItems/ListItemRow.js';
+import { SortableListItem } from '../components/listItems/SortableListItem.js';
+import { DragOverlayItem } from '../components/listItems/DragOverlayItem.js';
 import { AddItemDropdown } from '../components/listItems/AddItemDropdown.js';
+import { SortControls, type SortMode } from '../components/lists/SortControls.js';
 import { computeSectionWeight, computeListWeight } from '../hooks/useWeightDisplay.js';
+
+// Helper: find which section an item belongs to in current state
+function findSectionForItem(
+  itemId: string,
+  itemsBySection: Map<number | null, ListItem[]>,
+): number | null | undefined {
+  for (const [sectionId, items] of itemsBySection) {
+    if (items.some((li) => String(li.id) === itemId)) {
+      return sectionId;
+    }
+  }
+  return undefined; // not found
+}
+
+// Helper: sort items within a section by the active sort mode
+function sortItems(items: ListItem[], mode: SortMode): ListItem[] {
+  if (mode === 'manual') return items;
+  const sorted = [...items];
+  switch (mode) {
+    case 'name-asc':
+      sorted.sort((a, b) => a.item.name.localeCompare(b.item.name));
+      break;
+    case 'name-desc':
+      sorted.sort((a, b) => b.item.name.localeCompare(a.item.name));
+      break;
+    case 'weight-high':
+      sorted.sort((a, b) => {
+        const wA = a.item.weight ?? -1;
+        const wB = b.item.weight ?? -1;
+        return wB - wA;
+      });
+      break;
+    case 'weight-low':
+      sorted.sort((a, b) => {
+        const wA = a.item.weight ?? Infinity;
+        const wB = b.item.weight ?? Infinity;
+        return wA - wB;
+      });
+      break;
+    case 'packed':
+      sorted.sort((a, b) => {
+        if (a.isPacked === b.isPacked) return 0;
+        return a.isPacked ? 1 : -1; // unpacked first
+      });
+      break;
+  }
+  return sorted;
+}
 
 export function ListDetailPage() {
   const { tripId, listId } = useParams();
@@ -49,10 +106,15 @@ export function ListDetailPage() {
   const [nameValue, setNameValue] = useState('');
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [addItemSectionId, setAddItemSectionId] = useState<number | null | undefined>(undefined);
+  const [sortMode, setSortMode] = useState<SortMode>('manual');
+  const [activeItemId, setActiveItemId] = useState<string | null>(null);
+  // Track the original sectionId when a drag starts — survives optimistic updates in onDragOver
+  const dragSourceSectionRef = useRef<number | null | undefined>(undefined);
   const quantityTimers = useRef<Map<number, ReturnType<typeof setTimeout>>>(new Map());
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 5 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
@@ -95,7 +157,7 @@ export function ListDetailPage() {
     loadListItems();
   }, [loadList, loadSections, loadListItems]);
 
-  // Group items by section
+  // Group items by section, sorted by sortOrder
   const itemsBySection = useMemo(() => {
     const map = new Map<number | null, ListItem[]>();
     for (const li of listItemsData) {
@@ -104,7 +166,6 @@ export function ListDetailPage() {
       arr.push(li);
       map.set(key, arr);
     }
-    // Sort items within each section by sortOrder
     for (const arr of map.values()) {
       arr.sort((a, b) => a.sortOrder - b.sortOrder);
     }
@@ -124,14 +185,12 @@ export function ListDetailPage() {
   );
 
   // Flat view: all items ordered by section sortOrder then item sortOrder
-  // Must be above early returns to maintain consistent hook call order
   const flatItems = useMemo(() => {
     if (showSections) return [];
     const sectionOrder = new Map<number | null, number>();
     for (const s of sections) {
       sectionOrder.set(s.id, s.sortOrder);
     }
-    // Uncategorized comes last
     sectionOrder.set(null, Number.MAX_SAFE_INTEGER);
 
     return [...listItemsData].sort((a, b) => {
@@ -141,6 +200,15 @@ export function ListDetailPage() {
       return a.sortOrder - b.sortOrder;
     });
   }, [showSections, listItemsData, sections]);
+
+  const dragDisabled = sortMode !== 'manual' || !showSections;
+
+  // Active dragged item for DragOverlay
+  const activeItem = activeItemId
+    ? listItemsData.find((li) => String(li.id) === activeItemId)
+    : null;
+
+  // --- Handlers ---
 
   async function handleUpdateList(input: UpdateListInput) {
     if (!tripId || !listId) return;
@@ -210,26 +278,6 @@ export function ListDetailPage() {
     }
   }
 
-  async function handleSectionDragEnd(event: DragEndEvent) {
-    const { active, over } = event;
-    if (!over || active.id === over.id || !tripId || !listId) return;
-
-    const oldIndex = sections.findIndex((s) => String(s.id) === active.id);
-    const newIndex = sections.findIndex((s) => String(s.id) === over.id);
-    if (oldIndex === -1 || newIndex === -1) return;
-
-    const reordered = [...sections];
-    const [moved] = reordered.splice(oldIndex, 1);
-    reordered.splice(newIndex, 0, moved);
-    setSections(reordered);
-
-    try {
-      await reorderSections(tripId, listId, reordered.map((s) => s.id));
-    } catch {
-      await loadSections();
-    }
-  }
-
   async function handleAddItem(itemId: number, sectionId: number | null) {
     if (!tripId || !listId) return;
     await addToList(tripId, listId, { itemId, sectionId });
@@ -242,7 +290,6 @@ export function ListDetailPage() {
     const li = listItemsData.find((i) => i.id === listItemId);
     if (!li) return;
 
-    // Optimistic update
     setListItemsData((prev) =>
       prev.map((item) =>
         item.id === listItemId ? { ...item, isPacked: !item.isPacked } : item,
@@ -252,7 +299,6 @@ export function ListDetailPage() {
     try {
       await updateListItem(tripId, listId, listItemId, { isPacked: !li.isPacked });
     } catch {
-      // Revert on failure
       setListItemsData((prev) =>
         prev.map((item) =>
           item.id === listItemId ? { ...item, isPacked: li.isPacked } : item,
@@ -264,14 +310,12 @@ export function ListDetailPage() {
   function handleUpdateQuantity(listItemId: number, quantity: number) {
     if (!tripId || !listId) return;
 
-    // Optimistic update
     setListItemsData((prev) =>
       prev.map((item) =>
         item.id === listItemId ? { ...item, quantity } : item,
       ),
     );
 
-    // Debounce the API call so rapid clicks only send one request
     const existing = quantityTimers.current.get(listItemId);
     if (existing) clearTimeout(existing);
 
@@ -280,7 +324,6 @@ export function ListDetailPage() {
       try {
         await updateListItem(tripId!, listId!, listItemId, { quantity });
       } catch {
-        // Reload to get server state on failure
         await loadListItems();
       }
     }, 400);
@@ -299,6 +342,205 @@ export function ListDetailPage() {
     }
   }
 
+  // --- DnD handlers ---
+
+  function handleDragStart(event: DragStartEvent) {
+    const id = String(event.active.id);
+    if (!id.startsWith('section-')) {
+      setActiveItemId(id);
+      // Capture the original section before any optimistic updates in onDragOver
+      const item = listItemsData.find((li) => String(li.id) === id);
+      dragSourceSectionRef.current = item?.sectionId ?? undefined;
+    }
+  }
+
+  function handleDragOver(event: DragOverEvent) {
+    const { active, over } = event;
+    if (!over || dragDisabled) return;
+
+    const activeId = String(active.id);
+    const overId = String(over.id);
+
+    // Only handle item drags, not section drags
+    if (activeId.startsWith('section-')) return;
+
+    // Determine source and destination sections
+    const sourceSectionId = findSectionForItem(activeId, itemsBySection);
+    if (sourceSectionId === undefined) return;
+
+    let destSectionId: number | null | undefined;
+
+    if (overId.startsWith('droppable-section-')) {
+      // Hovering over an empty section's droppable area
+      destSectionId = parseInt(overId.replace('droppable-section-', ''), 10);
+      if (overId === 'droppable-section-null') destSectionId = null;
+    } else if (overId.startsWith('section-')) {
+      // Ignore — we don't want items to interact with section drag handles
+      return;
+    } else {
+      // Hovering over another item
+      destSectionId = findSectionForItem(overId, itemsBySection);
+    }
+
+    if (destSectionId === undefined) return;
+    if (sourceSectionId === destSectionId) return; // same section — handled by onDragEnd
+
+    // Cross-section move: optimistically move the item
+    const activeNumId = parseInt(activeId, 10);
+    setListItemsData((prev) =>
+      prev.map((item) =>
+        item.id === activeNumId ? { ...item, sectionId: destSectionId as number | null } : item,
+      ),
+    );
+  }
+
+  async function handleDragEnd(event: DragEndEvent) {
+    setActiveItemId(null);
+    const originalSourceSection = dragSourceSectionRef.current;
+    dragSourceSectionRef.current = undefined;
+
+    const { active, over } = event;
+    if (!over || !tripId || !listId) return;
+
+    const activeId = String(active.id);
+    const overId = String(over.id);
+
+    // --- Section drag ---
+    if (activeId.startsWith('section-') && overId.startsWith('section-')) {
+      const oldSectionId = parseInt(activeId.replace('section-', ''), 10);
+      const newSectionId = parseInt(overId.replace('section-', ''), 10);
+      if (oldSectionId === newSectionId) return;
+
+      const oldIndex = sections.findIndex((s) => s.id === oldSectionId);
+      const newIndex = sections.findIndex((s) => s.id === newSectionId);
+      if (oldIndex === -1 || newIndex === -1) return;
+
+      const reordered = [...sections];
+      const [moved] = reordered.splice(oldIndex, 1);
+      reordered.splice(newIndex, 0, moved);
+      setSections(reordered);
+
+      try {
+        await reorderSections(tripId, listId, reordered.map((s) => s.id));
+      } catch {
+        await loadSections();
+      }
+      return;
+    }
+
+    // --- Item drag ---
+    if (activeId.startsWith('section-')) return; // not an item
+
+    const activeNumId = parseInt(activeId, 10);
+    const movedItem = listItemsData.find((li) => li.id === activeNumId);
+    if (!movedItem) return;
+
+    // Use the ORIGINAL source section from the ref, not the optimistic state
+    const sourceSectionId = originalSourceSection !== undefined
+      ? originalSourceSection
+      : movedItem.sectionId;
+
+    // Determine destination section
+    let destSectionId: number | null = movedItem.sectionId;
+
+    if (overId.startsWith('droppable-section-')) {
+      const parsed = overId.replace('droppable-section-', '');
+      destSectionId = parsed === 'null' ? null : parseInt(parsed, 10);
+    } else if (!overId.startsWith('section-')) {
+      // Dropped on another item — use that item's section
+      const overItem = listItemsData.find((li) => String(li.id) === overId);
+      if (overItem) destSectionId = overItem.sectionId;
+    }
+
+    const isCrossSection = sourceSectionId !== destSectionId;
+
+    if (!isCrossSection) {
+      // Within-section reorder
+      const sectionItems = listItemsData
+        .filter((li) => li.sectionId === sourceSectionId)
+        .sort((a, b) => a.sortOrder - b.sortOrder);
+
+      const oldIndex = sectionItems.findIndex((li) => li.id === activeNumId);
+      const overNumId = parseInt(overId, 10);
+      const newIndex = sectionItems.findIndex((li) => li.id === overNumId);
+
+      // Dropped on itself or invalid target — no change
+      if (oldIndex === -1 || newIndex === -1 || oldIndex === newIndex) return;
+
+      const reordered = [...sectionItems];
+      const [item] = reordered.splice(oldIndex, 1);
+      reordered.splice(newIndex, 0, item);
+
+      const updates = reordered.map((li, i) => ({
+        id: li.id,
+        sectionId: sourceSectionId,
+        sortOrder: i,
+      }));
+
+      // Optimistic update
+      setListItemsData((prev) => {
+        const next = [...prev];
+        for (const u of updates) {
+          const idx = next.findIndex((li) => li.id === u.id);
+          if (idx !== -1) next[idx] = { ...next[idx], sortOrder: u.sortOrder };
+        }
+        return next;
+      });
+
+      try {
+        await reorderListItems(tripId, listId, { updates });
+      } catch {
+        await loadListItems();
+      }
+    } else {
+      // Cross-section: build updates for BOTH source and destination sections
+      // The item has already been moved to destSectionId in onDragOver optimistically.
+      // We need to tell the server about both sections.
+      const updates: { id: number; sectionId: number | null; sortOrder: number }[] = [];
+
+      // Source section: all items except the moved one (it left)
+      const sourceItems = listItemsData
+        .filter((li) => li.sectionId === sourceSectionId && li.id !== activeNumId)
+        .sort((a, b) => a.sortOrder - b.sortOrder);
+      for (let i = 0; i < sourceItems.length; i++) {
+        updates.push({ id: sourceItems[i].id, sectionId: sourceSectionId, sortOrder: i });
+      }
+
+      // Destination section: all items including the moved one, at the right position
+      const destItems = listItemsData
+        .filter((li) => li.sectionId === destSectionId && li.id !== activeNumId)
+        .sort((a, b) => a.sortOrder - b.sortOrder);
+
+      // Find insertion point based on the over target
+      const overNumId = parseInt(overId, 10);
+      const overIndex = destItems.findIndex((li) => li.id === overNumId);
+      const insertAt = overIndex !== -1 ? overIndex + 1 : destItems.length;
+      destItems.splice(insertAt, 0, movedItem);
+
+      for (let i = 0; i < destItems.length; i++) {
+        updates.push({ id: destItems[i].id, sectionId: destSectionId, sortOrder: i });
+      }
+
+      // Optimistic update
+      setListItemsData((prev) => {
+        const next = [...prev];
+        for (const u of updates) {
+          const idx = next.findIndex((li) => li.id === u.id);
+          if (idx !== -1) next[idx] = { ...next[idx], sortOrder: u.sortOrder, sectionId: u.sectionId };
+        }
+        return next;
+      });
+
+      try {
+        await reorderListItems(tripId, listId, { updates });
+      } catch {
+        await loadListItems();
+      }
+    }
+  }
+
+  // --- Render ---
+
   if (loading) {
     return (
       <div className="max-w-4xl mx-auto px-4 py-8">
@@ -310,6 +552,9 @@ export function ListDetailPage() {
   }
 
   if (!list) return null;
+
+  // Section IDs for section-level sortable
+  const sectionSortableIds = sections.map((s) => `section-${s.id}`);
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-8 pb-24 md:pb-8">
@@ -374,14 +619,17 @@ export function ListDetailPage() {
           </div>
         </div>
 
-        {/* Weight summary */}
-        <div className="mt-2">
+        {/* Weight summary + sort controls */}
+        <div className="mt-2 flex items-center justify-between gap-4">
           <ListWeightSummary
             totalWeight={listWeight.value}
             displayWeightUnit={displayUnit}
             packedCount={packedCount}
             totalCount={listItemsData.length}
           />
+          {showSections && (
+            <SortControls sortMode={sortMode} onSortChange={setSortMode} />
+          )}
         </div>
       </div>
 
@@ -408,18 +656,21 @@ export function ListDetailPage() {
             </div>
           )}
 
-          {/* Sortable sections */}
+          {/* Unified DndContext for sections + items */}
           <DndContext
             sensors={sensors}
-            collisionDetection={closestCenter}
-            onDragEnd={handleSectionDragEnd}
+            collisionDetection={pointerWithin}
+            onDragStart={handleDragStart}
+            onDragOver={handleDragOver}
+            onDragEnd={handleDragEnd}
           >
             <SortableContext
-              items={sections.map((s) => String(s.id))}
+              items={sectionSortableIds}
               strategy={verticalListSortingStrategy}
             >
               {sections.map((section) => {
-                const sectionItems = itemsBySection.get(section.id) ?? [];
+                const rawItems = itemsBySection.get(section.id) ?? [];
+                const sectionItems = sortItems(rawItems, sortMode);
                 const sectionWeight = computeSectionWeight(sectionItems, displayUnit);
                 return (
                   <SortableSection
@@ -429,6 +680,7 @@ export function ListDetailPage() {
                     itemCount={sectionItems.length}
                     sectionWeight={sectionWeight.formatted}
                     displayWeightUnit={displayUnit}
+                    dragDisabled={dragDisabled}
                     onRename={(name) => handleRenameSection(section.id, name)}
                     onDelete={() => handleDeleteSection(section.id)}
                     onAddItemClick={() => setAddItemSectionId(section.id)}
@@ -442,69 +694,80 @@ export function ListDetailPage() {
                 );
               })}
             </SortableContext>
-          </DndContext>
 
-          {/* Uncategorized bucket */}
-          {(() => {
-            const uncategorizedItems = itemsBySection.get(null) ?? [];
-            const uncatWeight = computeSectionWeight(uncategorizedItems, displayUnit);
-            return (
-              <div className="border border-dashed border-gray-300 dark:border-gray-700 rounded-lg mb-3">
-                <div className="bg-gray-50 dark:bg-gray-800/30 px-3 py-2 flex items-center gap-2">
-                  <h3 className="flex-1 text-sm font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">
-                    Uncategorized
-                  </h3>
-                  <span className="text-xs text-gray-400 dark:text-gray-500">
-                    {uncategorizedItems.length} {uncategorizedItems.length === 1 ? 'item' : 'items'}
-                  </span>
-                  {uncatWeight.value != null && (
-                    <span className="text-xs text-gray-400 dark:text-gray-500 tabular-nums">
-                      {uncatWeight.formatted}
+            {/* Uncategorized bucket */}
+            {(() => {
+              const rawItems = itemsBySection.get(null) ?? [];
+              const uncategorizedItems = sortItems(rawItems, sortMode);
+              const uncatWeight = computeSectionWeight(uncategorizedItems, displayUnit);
+              const uncatItemIds = uncategorizedItems.map((li) => String(li.id));
+              return (
+                <div className="border border-dashed border-gray-300 dark:border-gray-700 rounded-lg mb-3">
+                  <div className="bg-gray-50 dark:bg-gray-800/30 px-3 py-2 flex items-center gap-2">
+                    <h3 className="flex-1 text-sm font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">
+                      Uncategorized
+                    </h3>
+                    <span className="text-xs text-gray-400 dark:text-gray-500">
+                      {uncategorizedItems.length} {uncategorizedItems.length === 1 ? 'item' : 'items'}
                     </span>
-                  )}
-                  <button
-                    onClick={() => setAddItemSectionId(null)}
-                    className="p-1 text-emerald-500 hover:text-emerald-600 transition-colors"
-                    title="Add item"
-                  >
-                    <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
-                    </svg>
-                  </button>
-                </div>
-                {addItemSectionId === null && (
-                  <div className="px-3 py-2">
-                    <AddItemDropdown
-                      sectionId={null}
-                      onAddItem={handleAddItem}
-                      onClose={() => setAddItemSectionId(undefined)}
-                    />
+                    {uncatWeight.value != null && (
+                      <span className="text-xs text-gray-400 dark:text-gray-500 tabular-nums">
+                        {uncatWeight.formatted}
+                      </span>
+                    )}
+                    <button
+                      onClick={() => setAddItemSectionId(null)}
+                      className="p-1 text-emerald-500 hover:text-emerald-600 transition-colors"
+                      title="Add item"
+                    >
+                      <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+                      </svg>
+                    </button>
                   </div>
-                )}
-                {uncategorizedItems.length > 0 ? (
-                  <div>
-                    {uncategorizedItems.map((li) => (
-                      <ListItemRow
-                        key={li.id}
-                        listItem={li}
-                        displayWeightUnit={displayUnit}
-                        onTogglePacked={handleTogglePacked}
-                        onUpdateQuantity={handleUpdateQuantity}
-                        onRemove={handleRemoveItem}
-                        dragDisabled
+                  {addItemSectionId === null && (
+                    <div className="px-3 py-2">
+                      <AddItemDropdown
+                        sectionId={null}
+                        onAddItem={handleAddItem}
+                        onClose={() => setAddItemSectionId(undefined)}
                       />
-                    ))}
-                  </div>
-                ) : (
-                  addItemSectionId !== null && (
-                    <div className="px-4 py-3 text-sm text-gray-400 dark:text-gray-500 text-center">
-                      No items yet
                     </div>
-                  )
-                )}
-              </div>
-            );
-          })()}
+                  )}
+                  <UncategorizedDropZone>
+                    {uncategorizedItems.length > 0 ? (
+                      <SortableContext items={uncatItemIds} strategy={verticalListSortingStrategy}>
+                        {uncategorizedItems.map((li) => (
+                          <SortableListItem
+                            key={li.id}
+                            listItem={li}
+                            displayWeightUnit={displayUnit}
+                            onTogglePacked={handleTogglePacked}
+                            onUpdateQuantity={handleUpdateQuantity}
+                            onRemove={handleRemoveItem}
+                            dragDisabled={dragDisabled}
+                          />
+                        ))}
+                      </SortableContext>
+                    ) : (
+                      addItemSectionId !== null && (
+                        <div className="px-4 py-3 text-sm text-gray-400 dark:text-gray-500 text-center">
+                          No items yet
+                        </div>
+                      )
+                    )}
+                  </UncategorizedDropZone>
+                </div>
+              );
+            })()}
+
+            {/* DragOverlay for cross-section dragging */}
+            <DragOverlay>
+              {activeItem ? (
+                <DragOverlayItem listItem={activeItem} displayWeightUnit={displayUnit} />
+              ) : null}
+            </DragOverlay>
+          </DndContext>
         </>
       )}
 
@@ -559,6 +822,20 @@ export function ListDetailPage() {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Droppable wrapper for the Uncategorized bucket so items can be dragged into it */
+function UncategorizedDropZone({ children }: { children: React.ReactNode }) {
+  const { setNodeRef } = useDroppable({
+    id: 'droppable-section-null',
+    data: { sectionId: null },
+  });
+
+  return (
+    <div ref={setNodeRef} className="min-h-[8px]">
+      {children}
     </div>
   );
 }

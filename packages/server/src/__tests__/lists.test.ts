@@ -1,8 +1,3 @@
-// Set test env vars BEFORE any imports
-process.env.NODE_ENV = 'test';
-process.env.JWT_SECRET = 'test-secret';
-process.env.DATABASE_URL = ':memory:';
-
 import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
 import request from 'supertest';
 import path from 'path';

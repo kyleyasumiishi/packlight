@@ -6,5 +6,10 @@ export default defineConfig({
     environment: 'node',
     pool: 'forks',
     fileParallelism: false,
+    env: {
+      NODE_ENV: 'test',
+      JWT_SECRET: 'test-secret',
+      DATABASE_URL: ':memory:',
+    },
   },
 });

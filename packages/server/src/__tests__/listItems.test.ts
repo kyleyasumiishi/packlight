@@ -1,8 +1,3 @@
-// Set test env vars BEFORE any imports
-process.env.NODE_ENV = 'test';
-process.env.JWT_SECRET = 'test-secret';
-process.env.DATABASE_URL = ':memory:';
-
 import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
 import request from 'supertest';
 import path from 'path';
@@ -454,6 +449,73 @@ describe('List item routes', () => {
         });
 
       expect(res.status).toBe(400);
+    });
+
+    it('moves item to different section correctly', async () => {
+      const sectionA = await createTestSection(authCookie, tripId, listId, 'Section A');
+      const sectionB = await createTestSection(authCookie, tripId, listId, 'Section B');
+      const item1 = await createTestItem(authCookie, 'Move Me');
+      const item2 = await createTestItem(authCookie, 'Stay Here');
+
+      const add1 = await request(app).post(addToListUrl(tripId, listId)).set('Cookie', authCookie).send({ itemId: item1, sectionId: sectionA });
+      const add2 = await request(app).post(addToListUrl(tripId, listId)).set('Cookie', authCookie).send({ itemId: item2, sectionId: sectionA });
+
+      // Move item1 from section A to section B; item2 stays in section A
+      const res = await request(app)
+        .put(`/api/trips/${tripId}/lists/${listId}/list-items/reorder`)
+        .set('Cookie', authCookie)
+        .send({
+          updates: [
+            { id: add1.body.data.id, sectionId: sectionB, sortOrder: 0 },
+            { id: add2.body.data.id, sectionId: sectionA, sortOrder: 0 },
+          ],
+        });
+
+      expect(res.status).toBe(200);
+
+      // Verify item1 is now in section B
+      const getRes = await request(app).get(addToListUrl(tripId, listId)).set('Cookie', authCookie);
+      const moved = getRes.body.data.find((li: { id: number }) => li.id === add1.body.data.id);
+      const stayed = getRes.body.data.find((li: { id: number }) => li.id === add2.body.data.id);
+      expect(moved.sectionId).toBe(sectionB);
+      expect(stayed.sectionId).toBe(sectionA);
+    });
+
+    it('preserves other items sortOrder in destination section', async () => {
+      const sectionA = await createTestSection(authCookie, tripId, listId, 'Source');
+      const sectionB = await createTestSection(authCookie, tripId, listId, 'Dest');
+      const itemA1 = await createTestItem(authCookie, 'A1');
+      const itemB1 = await createTestItem(authCookie, 'B1');
+      const itemB2 = await createTestItem(authCookie, 'B2');
+
+      const addA1 = await request(app).post(addToListUrl(tripId, listId)).set('Cookie', authCookie).send({ itemId: itemA1, sectionId: sectionA });
+      const addB1 = await request(app).post(addToListUrl(tripId, listId)).set('Cookie', authCookie).send({ itemId: itemB1, sectionId: sectionB });
+      const addB2 = await request(app).post(addToListUrl(tripId, listId)).set('Cookie', authCookie).send({ itemId: itemB2, sectionId: sectionB });
+
+      // Move A1 into section B at position 1 (between B1 and B2)
+      const res = await request(app)
+        .put(`/api/trips/${tripId}/lists/${listId}/list-items/reorder`)
+        .set('Cookie', authCookie)
+        .send({
+          updates: [
+            { id: addB1.body.data.id, sectionId: sectionB, sortOrder: 0 },
+            { id: addA1.body.data.id, sectionId: sectionB, sortOrder: 1 },
+            { id: addB2.body.data.id, sectionId: sectionB, sortOrder: 2 },
+          ],
+        });
+
+      expect(res.status).toBe(200);
+
+      // Verify order in section B
+      const getRes = await request(app).get(addToListUrl(tripId, listId)).set('Cookie', authCookie);
+      const sectionBItems = getRes.body.data
+        .filter((li: { sectionId: number }) => li.sectionId === sectionB)
+        .sort((a: { sortOrder: number }, b: { sortOrder: number }) => a.sortOrder - b.sortOrder);
+
+      expect(sectionBItems).toHaveLength(3);
+      expect(sectionBItems[0].id).toBe(addB1.body.data.id);
+      expect(sectionBItems[1].id).toBe(addA1.body.data.id);
+      expect(sectionBItems[2].id).toBe(addB2.body.data.id);
     });
 
     it('rejects request if payload is missing items from an affected section', async () => {
