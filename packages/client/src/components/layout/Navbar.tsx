@@ -1,4 +1,4 @@
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext.js';
 import { useTheme } from '../../contexts/ThemeContext.js';
 
@@ -20,18 +20,18 @@ export function Navbar() {
         </Link>
         {user && (
           <div className="flex items-center gap-6">
-            <Link to="/trips" className="text-sm text-gray-600 dark:text-gray-400 hover:text-emerald-500 dark:hover:text-emerald-400">
+            <NavLink to="/trips" className={({ isActive }) => `text-sm ${isActive ? 'text-emerald-500 font-medium' : 'text-gray-600 dark:text-gray-400 hover:text-emerald-500 dark:hover:text-emerald-400'}`}>
               Trips
-            </Link>
-            <Link to="/favorites" className="text-sm text-gray-600 dark:text-gray-400 hover:text-emerald-500 dark:hover:text-emerald-400">
+            </NavLink>
+            <NavLink to="/favorites" className={({ isActive }) => `text-sm ${isActive ? 'text-emerald-500 font-medium' : 'text-gray-600 dark:text-gray-400 hover:text-emerald-500 dark:hover:text-emerald-400'}`}>
               Favorites
-            </Link>
-            <Link to="/items" className="text-sm text-gray-600 dark:text-gray-400 hover:text-emerald-500 dark:hover:text-emerald-400">
+            </NavLink>
+            <NavLink to="/items" className={({ isActive }) => `text-sm ${isActive ? 'text-emerald-500 font-medium' : 'text-gray-600 dark:text-gray-400 hover:text-emerald-500 dark:hover:text-emerald-400'}`}>
               Items
-            </Link>
-            <Link to="/settings" className="text-sm text-gray-600 dark:text-gray-400 hover:text-emerald-500 dark:hover:text-emerald-400">
+            </NavLink>
+            <NavLink to="/settings" className={({ isActive }) => `text-sm ${isActive ? 'text-emerald-500 font-medium' : 'text-gray-600 dark:text-gray-400 hover:text-emerald-500 dark:hover:text-emerald-400'}`}>
               Settings
-            </Link>
+            </NavLink>
           </div>
         )}
       </div>
