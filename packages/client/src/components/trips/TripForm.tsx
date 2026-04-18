@@ -1,5 +1,18 @@
-import { useState } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import type { CreateTripInput, UpdateTripInput } from 'shared';
+
+interface GeocodingResult {
+  name: string;
+  country: string;
+  admin1?: string; // state/region
+}
+
+function formatSuggestion(r: GeocodingResult): string {
+  const parts = [r.name];
+  if (r.admin1) parts.push(r.admin1);
+  if (r.country) parts.push(r.country);
+  return parts.join(', ');
+}
 
 interface TripFormProps {
   initialData?: Partial<CreateTripInput>;
@@ -18,6 +31,103 @@ export function TripForm({ initialData, onSubmit, onCancel, submitLabel = 'Creat
   const [notes, setNotes] = useState(initialData?.notes ?? '');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  // Destination autocomplete
+  const [suggestions, setSuggestions] = useState<GeocodingResult[]>([]);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [highlightIndex, setHighlightIndex] = useState(-1);
+  const debounceRef = useRef<ReturnType<typeof setTimeout>>();
+  const suggestionsRef = useRef<HTMLDivElement>(null);
+  const destInputRef = useRef<HTMLInputElement>(null);
+
+  const fetchSuggestions = useCallback(async (query: string) => {
+    if (query.length < 2) {
+      setSuggestions([]);
+      return;
+    }
+    try {
+      const res = await fetch(
+        `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}&count=5&language=en`,
+      );
+      const data = await res.json();
+      if (data.results && Array.isArray(data.results)) {
+        setSuggestions(
+          data.results.map((r: Record<string, unknown>) => ({
+            name: r.name as string,
+            country: r.country as string,
+            admin1: r.admin1 as string | undefined,
+          })),
+        );
+        setShowSuggestions(true);
+      } else {
+        setSuggestions([]);
+      }
+    } catch {
+      setSuggestions([]);
+    }
+  }, []);
+
+  function handleDestinationChange(value: string) {
+    setDestination(value);
+    setHighlightIndex(-1);
+
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(() => {
+      fetchSuggestions(value.trim());
+    }, 300);
+  }
+
+  function selectSuggestion(suggestion: GeocodingResult) {
+    // Use just the city name — the full formatted string (with state/country)
+    // doesn't geocode reliably on the server's Open-Meteo lookup
+    setDestination(suggestion.name);
+    setSuggestions([]);
+    setShowSuggestions(false);
+    setHighlightIndex(-1);
+  }
+
+  function handleDestinationKeyDown(e: React.KeyboardEvent) {
+    if (!showSuggestions || suggestions.length === 0) return;
+
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setHighlightIndex((prev) => (prev < suggestions.length - 1 ? prev + 1 : 0));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setHighlightIndex((prev) => (prev > 0 ? prev - 1 : suggestions.length - 1));
+    } else if (e.key === 'Enter' && highlightIndex >= 0) {
+      e.preventDefault();
+      selectSuggestion(suggestions[highlightIndex]);
+    } else if (e.key === 'Escape') {
+      setShowSuggestions(false);
+      setHighlightIndex(-1);
+    }
+  }
+
+  // Close suggestions on click outside
+  useEffect(() => {
+    function handleClickOutside(e: MouseEvent) {
+      if (
+        suggestionsRef.current &&
+        !suggestionsRef.current.contains(e.target as Node) &&
+        destInputRef.current &&
+        !destInputRef.current.contains(e.target as Node)
+      ) {
+        setShowSuggestions(false);
+      }
+    }
+    if (showSuggestions) {
+      document.addEventListener('mousedown', handleClickOutside);
+      return () => document.removeEventListener('mousedown', handleClickOutside);
+    }
+  }, [showSuggestions]);
+
+  // Cleanup debounce on unmount
+  useEffect(() => {
+    return () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+    };
+  }, []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -84,18 +194,43 @@ export function TripForm({ initialData, onSubmit, onCancel, submitLabel = 'Creat
         />
       </div>
 
-      <div>
+      <div className="relative">
         <label htmlFor="trip-destination" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
           Destination
         </label>
         <input
+          ref={destInputRef}
           id="trip-destination"
           type="text"
           value={destination}
-          onChange={(e) => setDestination(e.target.value)}
+          onChange={(e) => handleDestinationChange(e.target.value)}
+          onKeyDown={handleDestinationKeyDown}
+          onFocus={() => { if (suggestions.length > 0) setShowSuggestions(true); }}
+          autoComplete="off"
           className={inputClass}
           placeholder="Tokyo, Japan"
         />
+        {showSuggestions && suggestions.length > 0 && (
+          <div
+            ref={suggestionsRef}
+            className="absolute z-20 left-0 right-0 mt-1 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg overflow-hidden"
+          >
+            {suggestions.map((s, i) => (
+              <button
+                key={`${s.name}-${s.country}-${s.admin1 ?? ''}`}
+                type="button"
+                onClick={() => selectSuggestion(s)}
+                className={`w-full text-left px-3 py-2 text-sm ${
+                  i === highlightIndex
+                    ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300'
+                    : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'
+                }`}
+              >
+                {formatSuggestion(s)}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="grid grid-cols-2 gap-3">
