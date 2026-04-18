@@ -14,6 +14,7 @@ import {
 } from '../api/export.js';
 import { useItemsPerPage, useTripsPerPage, type PerPageOption } from '../hooks/usePerPage.js';
 import { useTempUnit } from '../hooks/useTempUnit.js';
+import { useCompactView } from '../hooks/useCompactView.js';
 
 const PER_PAGE_OPTIONS: { value: PerPageOption; label: string }[] = [
   { value: 25, label: '25' },
@@ -40,6 +41,7 @@ export function SettingsPage() {
   const { perPage: itemsPerPage, setPerPage: setItemsPerPage } = useItemsPerPage();
   const { perPage: tripsPerPage, setPerPage: setTripsPerPage } = useTripsPerPage();
   const { tempUnit, setTempUnit } = useTempUnit();
+  const { compactView, setCompactView } = useCompactView();
 
   // Account deletion state
   const [showDeleteAccount, setShowDeleteAccount] = useState(false);
@@ -198,6 +200,22 @@ export function SettingsPage() {
                   °C
                 </button>
               </div>
+            </div>
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-medium text-gray-900 dark:text-white">Compact view</p>
+                <p className="text-xs text-gray-500 dark:text-gray-500">Hide images and use tighter layout on Trips and Items pages</p>
+              </div>
+              <button
+                onClick={() => setCompactView(!compactView)}
+                className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                  compactView ? 'bg-emerald-500' : 'bg-gray-300 dark:bg-gray-600'
+                }`}
+              >
+                <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                  compactView ? 'translate-x-6' : 'translate-x-1'
+                }`} />
+              </button>
             </div>
           </div>
         </div>

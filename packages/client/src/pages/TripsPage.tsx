@@ -1,10 +1,23 @@
 import { useState, useEffect, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import type { Trip, CreateTripInput, UpdateTripInput } from 'shared';
 import { getTrips, createTrip } from '../api/trips.js';
 import { TripCard } from '../components/trips/TripCard.js';
 import { TripForm } from '../components/trips/TripForm.js';
 import { Pagination } from '../components/ui/Pagination.js';
 import { useTripsPerPage, paginate } from '../hooks/usePerPage.js';
+import { useCompactView } from '../hooks/useCompactView.js';
+
+function formatDateRange(start: string | null, end: string | null): string {
+  if (!start && !end) return '';
+  const fmt = (d: string) => {
+    const date = new Date(d + 'T00:00:00Z');
+    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  };
+  if (start && end) return `${fmt(start)} — ${fmt(end)}`;
+  if (start) return `From ${fmt(start)}`;
+  return `Until ${fmt(end!)}`;
+}
 
 export function TripsPage() {
   const [trips, setTrips] = useState<Trip[]>([]);
@@ -12,6 +25,7 @@ export function TripsPage() {
   const [showForm, setShowForm] = useState(false);
   const [page, setPage] = useState(1);
   const { perPage } = useTripsPerPage();
+  const { compactView } = useCompactView();
 
   const { pageItems, totalPages, clampedPage } = paginate(trips, page, perPage);
 
@@ -93,11 +107,40 @@ export function TripsPage() {
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {pageItems.map((trip) => (
-              <TripCard key={trip.id} trip={trip} />
-            ))}
-          </div>
+          {compactView ? (
+            <div className="border border-gray-200 dark:border-gray-800 rounded-lg overflow-hidden divide-y divide-gray-100 dark:divide-gray-800">
+              {pageItems.map((trip) => (
+                <Link
+                  key={trip.id}
+                  to={`/trips/${trip.id}`}
+                  className="flex items-center gap-3 px-4 py-2.5 hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors"
+                >
+                  <span className="flex-1 min-w-0 font-medium text-sm text-gray-900 dark:text-white truncate">
+                    {trip.name}
+                  </span>
+                  {trip.destination && (
+                    <span className="hidden sm:inline text-xs text-gray-500 dark:text-gray-400 truncate max-w-[150px]">
+                      {trip.destination}
+                    </span>
+                  )}
+                  {(trip.startDate || trip.endDate) && (
+                    <span className="text-xs text-gray-400 dark:text-gray-500 whitespace-nowrap flex-shrink-0">
+                      {formatDateRange(trip.startDate, trip.endDate)}
+                    </span>
+                  )}
+                  <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-gray-300 dark:text-gray-600 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                  </svg>
+                </Link>
+              ))}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {pageItems.map((trip) => (
+                <TripCard key={trip.id} trip={trip} />
+              ))}
+            </div>
+          )}
           <Pagination page={page} totalPages={totalPages} onPageChange={setPage} />
         </>
       )}

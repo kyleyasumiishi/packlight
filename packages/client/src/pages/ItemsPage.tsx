@@ -1,10 +1,13 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { Link } from 'react-router-dom';
 import type { Item, CreateItemInput, UpdateItemInput } from 'shared';
+import { formatWeight } from 'shared';
 import { getItems, createItem, getCategories } from '../api/items.js';
 import { ItemCard } from '../components/items/ItemCard.js';
 import { ItemForm } from '../components/items/ItemForm.js';
 import { Pagination } from '../components/ui/Pagination.js';
 import { useItemsPerPage, paginate } from '../hooks/usePerPage.js';
+import { useCompactView } from '../hooks/useCompactView.js';
 
 type SortOption = 'recent' | 'name_asc' | 'name_desc' | 'weight_asc' | 'weight_desc';
 
@@ -19,6 +22,7 @@ export function ItemsPage() {
   const [categories, setCategories] = useState<string[]>([]);
   const [page, setPage] = useState(1);
   const { perPage } = useItemsPerPage();
+  const { compactView } = useCompactView();
   const debounceRef = useRef<ReturnType<typeof setTimeout>>();
 
   const { pageItems, totalPages, clampedPage } = paginate(items, page, perPage);
@@ -171,11 +175,40 @@ export function ItemsPage() {
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {pageItems.map((item) => (
-              <ItemCard key={item.id} item={item} />
-            ))}
-          </div>
+          {compactView ? (
+            <div className="border border-gray-200 dark:border-gray-800 rounded-lg overflow-hidden divide-y divide-gray-100 dark:divide-gray-800">
+              {pageItems.map((item) => (
+                <Link
+                  key={item.id}
+                  to={`/items/${item.id}`}
+                  className="flex items-center gap-3 px-4 py-2.5 hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors"
+                >
+                  <span className="flex-1 min-w-0 font-medium text-sm text-gray-900 dark:text-white truncate">
+                    {item.name}
+                  </span>
+                  {item.category && (
+                    <span className="text-xs px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 flex-shrink-0">
+                      {item.category}
+                    </span>
+                  )}
+                  <span className="text-xs text-gray-500 dark:text-gray-400 tabular-nums flex-shrink-0 w-16 text-right">
+                    {item.weight != null && item.weightUnit
+                      ? formatWeight(item.weight, item.weightUnit)
+                      : '—'}
+                  </span>
+                  <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-gray-300 dark:text-gray-600 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                  </svg>
+                </Link>
+              ))}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {pageItems.map((item) => (
+                <ItemCard key={item.id} item={item} />
+              ))}
+            </div>
+          )}
           <Pagination page={page} totalPages={totalPages} onPageChange={setPage} />
         </>
       )}
