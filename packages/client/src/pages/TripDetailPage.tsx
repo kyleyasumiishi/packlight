@@ -15,7 +15,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import type { Trip, UpdateTripInput, PackingList } from 'shared';
-import { getTrip, updateTrip, deleteTrip } from '../api/trips.js';
+import { getTrip, updateTrip, deleteTrip, toggleFavorite } from '../api/trips.js';
 import { getLists, createList, reorderLists } from '../api/lists.js';
 import { CoverImage } from '../components/ui/CoverImage.js';
 import { TripWeather } from '../components/trips/TripWeather.js';
@@ -174,7 +174,26 @@ export function TripDetailPage() {
       <div className="mb-6">
         <div className="flex items-start justify-between gap-4">
           <div className="flex-1 min-w-0">
-            <h1 className="text-2xl font-bold text-gray-900 dark:text-white">{trip.name}</h1>
+            <div className="flex items-center gap-2">
+              <h1 className="text-2xl font-bold text-gray-900 dark:text-white">{trip.name}</h1>
+              <button
+                onClick={async () => {
+                  const prev = trip.isFavorite;
+                  setTrip({ ...trip, isFavorite: !prev });
+                  try {
+                    await toggleFavorite(tripId!);
+                  } catch {
+                    setTrip({ ...trip, isFavorite: prev });
+                  }
+                }}
+                className={`p-1 transition-colors ${trip.isFavorite ? 'text-yellow-400' : 'text-gray-300 dark:text-gray-600 hover:text-yellow-400'}`}
+                aria-label={trip.isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 24 24" fill={trip.isFavorite ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={2}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z" />
+                </svg>
+              </button>
+            </div>
             {trip.destination && (
               <p className="text-gray-500 dark:text-gray-400 mt-1">{trip.destination}</p>
             )}

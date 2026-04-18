@@ -9,6 +9,7 @@ import {
   updateTrip,
   deleteTrip,
   copyTrip,
+  toggleFavorite,
   generateShareToken,
   revokeShareToken,
 } from '../services/trips.js';
@@ -96,6 +97,23 @@ router.post('/:id/copy', async (req, res) => {
   }
 
   res.status(201).json({ data: trip });
+});
+
+// PUT /api/trips/:id/favorite
+router.put('/:id/favorite', async (req, res) => {
+  const tripId = parseInt(req.params.id, 10);
+  if (isNaN(tripId)) {
+    res.status(400).json({ error: 'Invalid trip ID' });
+    return;
+  }
+
+  const trip = await toggleFavorite(req.userId!, tripId);
+  if (!trip) {
+    res.status(404).json({ error: 'Trip not found' });
+    return;
+  }
+
+  res.json({ data: trip });
 });
 
 // POST /api/trips/:id/share

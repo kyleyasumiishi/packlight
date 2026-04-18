@@ -10,6 +10,7 @@ export interface Trip {
   endDate: string | null;
   notes: string | null;
   shareToken: string | null;
+  isFavorite: boolean;
   createdByUserId: number;
   createdAt: number;
   updatedAt: number;

@@ -21,6 +21,7 @@ export const trips = sqliteTable('trips', {
   shareToken: text('share_token').unique(),
   weatherData: text('weather_data'),       // Cached WeatherSummary JSON
   weatherFetchedAt: integer('weather_fetched_at'),
+  isFavorite: integer('is_favorite', { mode: 'boolean' }).notNull().default(false),
   createdByUserId: integer('created_by_user_id').notNull().references(() => users.id),
   createdAt: integer('created_at').notNull(),
   updatedAt: integer('updated_at').notNull(),

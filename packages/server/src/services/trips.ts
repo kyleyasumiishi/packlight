@@ -27,6 +27,7 @@ function tripRow(row: typeof trips.$inferSelect): Omit<Trip, 'weather'> {
     endDate: row.endDate,
     notes: row.notes,
     shareToken: row.shareToken,
+    isFavorite: row.isFavorite,
     createdByUserId: row.createdByUserId,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -321,6 +322,20 @@ export async function revokeShareToken(userId: number, tripId: number): Promise<
     .run();
 
   return true;
+}
+
+export async function toggleFavorite(userId: number, tripId: number): Promise<Trip | null> {
+  const trip = await verifyOwnership(userId, tripId);
+  if (!trip) return null;
+
+  const updated = db
+    .update(trips)
+    .set({ isFavorite: !trip.isFavorite, updatedAt: now() })
+    .where(eq(trips.id, tripId))
+    .returning()
+    .get();
+
+  return { ...tripRow(updated), weather: undefined };
 }
 
 /** Get a trip by share token — public, no auth. Returns stripped-down data. */

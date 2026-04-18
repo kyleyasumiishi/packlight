@@ -12,6 +12,7 @@ import { ListDetailPage } from './pages/ListDetailPage.js';
 import { ItemsPage } from './pages/ItemsPage.js';
 import { ItemDetailPage } from './pages/ItemDetailPage.js';
 import { SettingsPage } from './pages/SettingsPage.js';
+import { FavoritesPage } from './pages/FavoritesPage.js';
 import { ShareTripPage } from './pages/ShareTripPage.js';
 import { NotFoundPage } from './pages/NotFoundPage.js';
 
@@ -34,6 +35,7 @@ export const router = createBrowserRouter([
           { path: '/trips', element: <TripsPage /> },
           { path: '/trips/:tripId', element: <TripDetailPage /> },
           { path: '/trips/:tripId/lists/:listId', element: <ListDetailPage /> },
+          { path: '/favorites', element: <FavoritesPage /> },
           { path: '/items', element: <ItemsPage /> },
           { path: '/items/:itemId', element: <ItemDetailPage /> },
           { path: '/settings', element: <SettingsPage /> },

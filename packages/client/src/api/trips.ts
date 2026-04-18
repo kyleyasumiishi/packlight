@@ -38,6 +38,13 @@ export async function copyTrip(tripId: string): Promise<Trip> {
   return res.data;
 }
 
+export async function toggleFavorite(tripId: string): Promise<Trip> {
+  const res = await client<{ data: Trip }>(`/api/trips/${tripId}/favorite`, {
+    method: 'PUT',
+  });
+  return res.data;
+}
+
 export async function generateShareToken(tripId: string): Promise<string> {
   const res = await client<{ data: { shareToken: string } }>(`/api/trips/${tripId}/share`, {
     method: 'POST',

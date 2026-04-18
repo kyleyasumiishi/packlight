@@ -23,6 +23,9 @@ export function Navbar() {
             <Link to="/trips" className="text-sm text-gray-600 dark:text-gray-400 hover:text-emerald-500 dark:hover:text-emerald-400">
               Trips
             </Link>
+            <Link to="/favorites" className="text-sm text-gray-600 dark:text-gray-400 hover:text-emerald-500 dark:hover:text-emerald-400">
+              Favorites
+            </Link>
             <Link to="/items" className="text-sm text-gray-600 dark:text-gray-400 hover:text-emerald-500 dark:hover:text-emerald-400">
               Items
             </Link>

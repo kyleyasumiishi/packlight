@@ -535,4 +535,91 @@ describe('Trip routes', () => {
       expect(res.status).toBe(404);
     });
   });
+
+  describe('Favorites', () => {
+    it('toggleFavorite sets isFavorite to true', async () => {
+      const createRes = await createTestTrip(authCookie);
+      const tripId = createRes.body.data.id;
+
+      expect(createRes.body.data.isFavorite).toBe(false);
+
+      const res = await request(app)
+        .put(`/api/trips/${tripId}/favorite`)
+        .set('Cookie', authCookie);
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.isFavorite).toBe(true);
+    });
+
+    it('toggleFavorite flips isFavorite back to false', async () => {
+      const createRes = await createTestTrip(authCookie);
+      const tripId = createRes.body.data.id;
+
+      // Favorite it
+      await request(app)
+        .put(`/api/trips/${tripId}/favorite`)
+        .set('Cookie', authCookie);
+
+      // Unfavorite it
+      const res = await request(app)
+        .put(`/api/trips/${tripId}/favorite`)
+        .set('Cookie', authCookie);
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.isFavorite).toBe(false);
+    });
+
+    it('toggleFavorite returns 404 for trip user does not own', async () => {
+      const createRes = await createTestTrip(authCookie);
+      const tripId = createRes.body.data.id;
+
+      // Register second user
+      const user2Res = await request(app)
+        .post('/api/auth/register')
+        .send({ username: 'favuser2', email: 'fav2@test.com', password: 'password123' });
+      const cookies2 = user2Res.headers['set-cookie'] as unknown as string[];
+
+      const res = await request(app)
+        .put(`/api/trips/${tripId}/favorite`)
+        .set('Cookie', cookies2);
+
+      expect(res.status).toBe(404);
+    });
+
+    it('getTrips includes isFavorite field', async () => {
+      const createRes = await createTestTrip(authCookie);
+      const tripId = createRes.body.data.id;
+
+      // Favorite it
+      await request(app)
+        .put(`/api/trips/${tripId}/favorite`)
+        .set('Cookie', authCookie);
+
+      const res = await request(app)
+        .get('/api/trips')
+        .set('Cookie', authCookie);
+
+      expect(res.status).toBe(200);
+      const trip = res.body.data.find((t: { id: number }) => t.id === tripId);
+      expect(trip.isFavorite).toBe(true);
+    });
+
+    it('copyTrip does not copy isFavorite', async () => {
+      const createRes = await createTestTrip(authCookie);
+      const tripId = createRes.body.data.id;
+
+      // Favorite original
+      await request(app)
+        .put(`/api/trips/${tripId}/favorite`)
+        .set('Cookie', authCookie);
+
+      // Copy
+      const copyRes = await request(app)
+        .post(`/api/trips/${tripId}/copy`)
+        .set('Cookie', authCookie);
+
+      expect(copyRes.status).toBe(201);
+      expect(copyRes.body.data.isFavorite).toBe(false);
+    });
+  });
 });
