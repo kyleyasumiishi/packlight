@@ -349,12 +349,14 @@ export function SettingsPage() {
               value={deleteConfirmText}
               onChange={(e) => setDeleteConfirmText(e.target.value)}
               placeholder="delete"
+              autoCapitalize="off"
+              autoCorrect="off"
               className="w-full px-3 py-2 text-sm bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-red-500 mb-4"
             />
             <div className="flex gap-3">
               <button
                 onClick={handleDeleteAccount}
-                disabled={deleting || deleteConfirmText !== 'delete'}
+                disabled={deleting || deleteConfirmText.trim().toLowerCase() !== 'delete'}
                 className="flex-1 px-4 py-2 bg-red-500 text-white rounded-lg font-medium hover:bg-red-600 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               >
                 {deleting ? 'Deleting...' : 'Delete Account'}

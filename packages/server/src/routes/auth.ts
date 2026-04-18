@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { eq, or } from 'drizzle-orm';
 import { Resend } from 'resend';
 import { db } from '../db/index.js';
-import { users, passwordResetTokens } from '../db/schema.js';
+import { users, passwordResetTokens, trips, tripMembers } from '../db/schema.js';
 import { requireAuth } from '../middleware/auth.js';
 import { validateRequest } from '../middleware/validateRequest.js';
 import {
@@ -60,6 +60,33 @@ router.post('/register', validateRequest(registerSchema), async (req, res) => {
   res.status(201).json({
     data: { user: { id: user.id, username: user.username, email: user.email, createdAt: user.createdAt } },
   });
+
+  // Send welcome email (fire-and-forget — don't delay registration response)
+  if (process.env.RESEND_API_KEY) {
+    const resend = new Resend(process.env.RESEND_API_KEY);
+    const clientUrl = process.env.CLIENT_URL || 'http://localhost:5173';
+
+    resend.emails.send({
+      from: process.env.RESEND_FROM_EMAIL || 'PackLight <onboarding@resend.dev>',
+      to: email,
+      subject: 'Welcome to PackLight!',
+      html: [
+        `<h2>Welcome to PackLight, ${user.username}!</h2>`,
+        `<p>Your account is ready. Here's what you can do:</p>`,
+        `<ul>`,
+        `<li>Create trips and organize packing lists with drag-and-drop sections</li>`,
+        `<li>Build a personal gear catalog and track weights</li>`,
+        `<li>Get weather forecasts for your destinations</li>`,
+        `<li>Share trip lists with friends — no account required to view</li>`,
+        `</ul>`,
+        `<p><a href="${clientUrl}/trips">Start packing</a></p>`,
+      ].join(''),
+    }).catch((err) => {
+      console.error('[Register] Failed to send welcome email:', err);
+    });
+  } else if (process.env.NODE_ENV !== 'production') {
+    console.log(`[Register] Welcome email would be sent to ${email} (RESEND_API_KEY not set)`);
+  }
 });
 
 // POST /api/auth/login
@@ -178,9 +205,50 @@ router.post('/reset-password', validateRequest(resetPasswordSchema), async (req,
 
 // DELETE /api/auth/account
 router.delete('/account', requireAuth, (_req, res) => {
-  db.delete(users).where(eq(users.id, _req.userId!)).run();
+  const userId = _req.userId!;
+
+  // Capture email before deletion for the notification email
+  const user = db.select().from(users).where(eq(users.id, userId)).get();
+  const userEmail = user?.email;
+
+  // Delete trips owned by this user first — trips.createdByUserId FK lacks ON DELETE CASCADE,
+  // so deleting the user directly would violate the constraint. Deleting trips cascades to
+  // packing_lists, list_sections, list_items, and trip_members via their own cascade rules.
+  const userTripIds = db
+    .select({ id: trips.id })
+    .from(trips)
+    .where(eq(trips.createdByUserId, userId))
+    .all()
+    .map((t) => t.id);
+
+  for (const tripId of userTripIds) {
+    db.delete(trips).where(eq(trips.id, tripId)).run();
+  }
+
+  db.delete(users).where(eq(users.id, userId)).run();
   res.clearCookie(COOKIE_NAME, getClearCookieOptions());
   res.json({ data: { message: 'Account deleted' } });
+
+  // Send account deletion notification email (fire-and-forget)
+  if (userEmail && process.env.RESEND_API_KEY) {
+    const resend = new Resend(process.env.RESEND_API_KEY);
+
+    resend.emails.send({
+      from: process.env.RESEND_FROM_EMAIL || 'PackLight <onboarding@resend.dev>',
+      to: userEmail,
+      subject: 'Your PackLight account has been deleted',
+      html: [
+        `<h2>Account deleted</h2>`,
+        `<p>Your PackLight account and all associated data (trips, packing lists, items, and API keys) have been permanently deleted.</p>`,
+        `<p>If you did not request this deletion, please contact us immediately.</p>`,
+        `<p>You're always welcome to create a new account at any time.</p>`,
+      ].join(''),
+    }).catch((err) => {
+      console.error('[DeleteAccount] Failed to send notification email:', err);
+    });
+  } else if (process.env.NODE_ENV !== 'production') {
+    console.log(`[DeleteAccount] Deletion notification would be sent to ${userEmail} (RESEND_API_KEY not set)`);
+  }
 });
 
 export { router as authRouter };

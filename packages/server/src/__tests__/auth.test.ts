@@ -83,6 +83,17 @@ describe('Auth routes', () => {
 
       expect(res.status).toBe(400);
     });
+
+    it('registration succeeds even without RESEND_API_KEY', async () => {
+      // RESEND_API_KEY is not set in the test env, so the welcome email
+      // is skipped. Registration must still succeed.
+      const res = await request(app)
+        .post('/api/auth/register')
+        .send(testUser);
+
+      expect(res.status).toBe(201);
+      expect(res.body.data.user.username).toBe('testuser');
+    });
   });
 
   // POST /api/auth/login
@@ -135,6 +146,50 @@ describe('Auth routes', () => {
 
     it('returns 401 without cookie', async () => {
       const res = await request(app).get('/api/auth/me');
+      expect(res.status).toBe(401);
+    });
+  });
+
+  // DELETE /api/auth/account
+  describe('DELETE /api/auth/account', () => {
+    it('deletes account and clears cookie', async () => {
+      const registerRes = await request(app).post('/api/auth/register').send(testUser);
+      const cookies = registerRes.headers['set-cookie'] as unknown as string[];
+
+      const res = await request(app)
+        .delete('/api/auth/account')
+        .set('Cookie', cookies);
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.message).toBe('Account deleted');
+
+      // Verify user is actually deleted — me endpoint should return 401
+      const meRes = await request(app)
+        .get('/api/auth/me')
+        .set('Cookie', cookies);
+      expect(meRes.status).toBe(401);
+    });
+
+    it('deletes account even when user has trips', async () => {
+      const registerRes = await request(app).post('/api/auth/register').send(testUser);
+      const cookies = registerRes.headers['set-cookie'] as unknown as string[];
+
+      // Create a trip so the FK constraint is exercised
+      await request(app)
+        .post('/api/trips')
+        .set('Cookie', cookies)
+        .send({ name: 'Test Trip' });
+
+      const res = await request(app)
+        .delete('/api/auth/account')
+        .set('Cookie', cookies);
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.message).toBe('Account deleted');
+    });
+
+    it('returns 401 without auth', async () => {
+      const res = await request(app).delete('/api/auth/account');
       expect(res.status).toBe(401);
     });
   });
