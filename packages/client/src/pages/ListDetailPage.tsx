@@ -107,7 +107,28 @@ export function ListDetailPage() {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [addItemSectionId, setAddItemSectionId] = useState<number | null | undefined>(undefined);
   const [sortMode, setSortMode] = useState<SortMode>('manual');
+  const [collapsedSections, setCollapsedSections] = useState<Set<string>>(() => {
+    if (!listId) return new Set();
+    try {
+      const stored = localStorage.getItem(`packlight-collapsed-sections-${listId}`);
+      return stored ? new Set(JSON.parse(stored)) : new Set();
+    } catch {
+      return new Set();
+    }
+  });
   const [activeItemId, setActiveItemId] = useState<string | null>(null);
+
+  // Re-read collapsed state when navigating to a different list
+  useEffect(() => {
+    if (!listId) return;
+    try {
+      const stored = localStorage.getItem(`packlight-collapsed-sections-${listId}`);
+      setCollapsedSections(stored ? new Set(JSON.parse(stored)) : new Set());
+    } catch {
+      setCollapsedSections(new Set());
+    }
+  }, [listId]);
+
   // Track the original sectionId when a drag starts — survives optimistic updates in onDragOver
   const dragSourceSectionRef = useRef<number | null | undefined>(undefined);
   const quantityTimers = useRef<Map<number, ReturnType<typeof setTimeout>>>(new Map());
@@ -200,6 +221,24 @@ export function ListDetailPage() {
       return a.sortOrder - b.sortOrder;
     });
   }, [showSections, listItemsData, sections]);
+
+  function toggleSectionCollapse(sectionKey: string) {
+    setCollapsedSections((prev) => {
+      const next = new Set(prev);
+      if (next.has(sectionKey)) {
+        next.delete(sectionKey);
+      } else {
+        next.add(sectionKey);
+      }
+      if (listId) {
+        localStorage.setItem(
+          `packlight-collapsed-sections-${listId}`,
+          JSON.stringify([...next]),
+        );
+      }
+      return next;
+    });
+  }
 
   const dragDisabled = sortMode !== 'manual' || !showSections;
 
@@ -681,9 +720,16 @@ export function ListDetailPage() {
                     sectionWeight={sectionWeight.formatted}
                     displayWeightUnit={displayUnit}
                     dragDisabled={dragDisabled}
+                    isCollapsed={collapsedSections.has(String(section.id))}
+                    onToggleCollapse={() => toggleSectionCollapse(String(section.id))}
                     onRename={(name) => handleRenameSection(section.id, name)}
                     onDelete={() => handleDeleteSection(section.id)}
-                    onAddItemClick={() => setAddItemSectionId(section.id)}
+                    onAddItemClick={() => {
+                      if (collapsedSections.has(String(section.id))) {
+                        toggleSectionCollapse(String(section.id));
+                      }
+                      setAddItemSectionId(section.id);
+                    }}
                     addItemDropdownOpen={addItemSectionId === section.id}
                     onAddItem={handleAddItem}
                     onCloseAddItem={() => setAddItemSectionId(undefined)}
@@ -701,9 +747,26 @@ export function ListDetailPage() {
               const uncategorizedItems = sortItems(rawItems, sortMode);
               const uncatWeight = computeSectionWeight(uncategorizedItems, displayUnit);
               const uncatItemIds = uncategorizedItems.map((li) => String(li.id));
+              const uncatCollapsed = collapsedSections.has('uncategorized');
               return (
                 <div className="border border-dashed border-gray-300 dark:border-gray-700 rounded-lg mb-3">
                   <div className="bg-gray-50 dark:bg-gray-800/30 px-3 py-2 flex items-center gap-2">
+                    <button
+                      onClick={() => toggleSectionCollapse('uncategorized')}
+                      className="flex-shrink-0 p-0.5 text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300"
+                      aria-label={uncatCollapsed ? 'Expand section' : 'Collapse section'}
+                    >
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        className={`h-4 w-4 transition-transform duration-200 ${uncatCollapsed ? '' : 'rotate-90'}`}
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        stroke="currentColor"
+                        strokeWidth={2}
+                      >
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                      </svg>
+                    </button>
                     <h3 className="flex-1 text-sm font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">
                       Uncategorized
                     </h3>
@@ -716,7 +779,12 @@ export function ListDetailPage() {
                       </span>
                     )}
                     <button
-                      onClick={() => setAddItemSectionId(null)}
+                      onClick={() => {
+                        if (uncatCollapsed) {
+                          toggleSectionCollapse('uncategorized');
+                        }
+                        setAddItemSectionId(null);
+                      }}
                       className="p-1 text-emerald-500 hover:text-emerald-600 transition-colors"
                       title="Add item"
                     >
@@ -725,38 +793,42 @@ export function ListDetailPage() {
                       </svg>
                     </button>
                   </div>
-                  {addItemSectionId === null && (
-                    <div className="px-3 py-2">
-                      <AddItemDropdown
-                        sectionId={null}
-                        onAddItem={handleAddItem}
-                        onClose={() => setAddItemSectionId(undefined)}
-                      />
-                    </div>
-                  )}
-                  <UncategorizedDropZone>
-                    {uncategorizedItems.length > 0 ? (
-                      <SortableContext items={uncatItemIds} strategy={verticalListSortingStrategy}>
-                        {uncategorizedItems.map((li) => (
-                          <SortableListItem
-                            key={li.id}
-                            listItem={li}
-                            displayWeightUnit={displayUnit}
-                            onTogglePacked={handleTogglePacked}
-                            onUpdateQuantity={handleUpdateQuantity}
-                            onRemove={handleRemoveItem}
-                            dragDisabled={dragDisabled}
+                  {!uncatCollapsed && (
+                    <>
+                      {addItemSectionId === null && (
+                        <div className="px-3 py-2">
+                          <AddItemDropdown
+                            sectionId={null}
+                            onAddItem={handleAddItem}
+                            onClose={() => setAddItemSectionId(undefined)}
                           />
-                        ))}
-                      </SortableContext>
-                    ) : (
-                      addItemSectionId !== null && (
-                        <div className="px-4 py-3 text-sm text-gray-400 dark:text-gray-500 text-center">
-                          No items yet
                         </div>
-                      )
-                    )}
-                  </UncategorizedDropZone>
+                      )}
+                      <UncategorizedDropZone>
+                        {uncategorizedItems.length > 0 ? (
+                          <SortableContext items={uncatItemIds} strategy={verticalListSortingStrategy}>
+                            {uncategorizedItems.map((li) => (
+                              <SortableListItem
+                                key={li.id}
+                                listItem={li}
+                                displayWeightUnit={displayUnit}
+                                onTogglePacked={handleTogglePacked}
+                                onUpdateQuantity={handleUpdateQuantity}
+                                onRemove={handleRemoveItem}
+                                dragDisabled={dragDisabled}
+                              />
+                            ))}
+                          </SortableContext>
+                        ) : (
+                          addItemSectionId !== null && (
+                            <div className="px-4 py-3 text-sm text-gray-400 dark:text-gray-500 text-center">
+                              No items yet
+                            </div>
+                          )
+                        )}
+                      </UncategorizedDropZone>
+                    </>
+                  )}
                 </div>
               );
             })()}

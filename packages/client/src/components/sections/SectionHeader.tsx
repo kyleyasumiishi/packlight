@@ -4,6 +4,8 @@ interface SectionHeaderProps {
   name: string;
   itemCount: number;
   sectionWeight?: string;
+  isCollapsed?: boolean;
+  onToggleCollapse?: () => void;
   onRename: (name: string) => void;
   onDelete: () => void;
   onAddItemClick: () => void;
@@ -15,6 +17,8 @@ export function SectionHeader({
   name,
   itemCount,
   sectionWeight,
+  isCollapsed,
+  onToggleCollapse,
   onRename,
   onDelete,
   onAddItemClick,
@@ -85,6 +89,26 @@ export function SectionHeader({
           <circle cx="15" cy="18" r="1.5" />
         </svg>
       </button>
+
+      {/* Collapse/expand toggle */}
+      {onToggleCollapse && (
+        <button
+          onClick={onToggleCollapse}
+          className="flex-shrink-0 p-0.5 text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 transition-transform"
+          aria-label={isCollapsed ? 'Expand section' : 'Collapse section'}
+        >
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            className={`h-4 w-4 transition-transform duration-200 ${isCollapsed ? '' : 'rotate-90'}`}
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={2}
+          >
+            <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+          </svg>
+        </button>
+      )}
 
       {/* Section name (editable inline) */}
       {editing ? (

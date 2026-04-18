@@ -14,6 +14,8 @@ interface SortableSectionProps {
   sectionWeight: string;
   displayWeightUnit: WeightUnit;
   dragDisabled?: boolean;
+  isCollapsed?: boolean;
+  onToggleCollapse?: () => void;
   onRename: (name: string) => void;
   onDelete: () => void;
   onAddItemClick: () => void;
@@ -32,6 +34,8 @@ export function SortableSection({
   sectionWeight,
   displayWeightUnit,
   dragDisabled,
+  isCollapsed,
+  onToggleCollapse,
   onRename,
   onDelete,
   onAddItemClick,
@@ -72,6 +76,8 @@ export function SortableSection({
             name={section.name}
             itemCount={itemCount}
             sectionWeight={sectionWeight}
+            isCollapsed={isCollapsed}
+            onToggleCollapse={onToggleCollapse}
             onRename={onRename}
             onDelete={onDelete}
             onAddItemClick={onAddItemClick}
@@ -79,38 +85,42 @@ export function SortableSection({
             isDragging={isDragging}
           />
         </div>
-        {addItemDropdownOpen && (
-          <div className="px-3 py-2 border-b border-gray-100 dark:border-gray-800">
-            <AddItemDropdown
-              sectionId={section.id}
-              onAddItem={onAddItem}
-              onClose={onCloseAddItem}
-            />
-          </div>
-        )}
-        <div ref={setDroppableRef} className="min-h-[8px]">
-          {sectionItems.length > 0 ? (
-            <SortableContext items={itemIds} strategy={verticalListSortingStrategy}>
-              {sectionItems.map((li) => (
-                <SortableListItem
-                  key={li.id}
-                  listItem={li}
-                  displayWeightUnit={displayWeightUnit}
-                  onTogglePacked={onTogglePacked}
-                  onUpdateQuantity={onUpdateQuantity}
-                  onRemove={onRemoveItem}
-                  dragDisabled={dragDisabled}
+        {!isCollapsed && (
+          <>
+            {addItemDropdownOpen && (
+              <div className="px-3 py-2 border-b border-gray-100 dark:border-gray-800">
+                <AddItemDropdown
+                  sectionId={section.id}
+                  onAddItem={onAddItem}
+                  onClose={onCloseAddItem}
                 />
-              ))}
-            </SortableContext>
-          ) : (
-            !addItemDropdownOpen && (
-              <div className="px-4 py-3 text-sm text-gray-400 dark:text-gray-500 text-center">
-                No items yet
               </div>
-            )
-          )}
-        </div>
+            )}
+            <div ref={setDroppableRef} className="min-h-[8px]">
+              {sectionItems.length > 0 ? (
+                <SortableContext items={itemIds} strategy={verticalListSortingStrategy}>
+                  {sectionItems.map((li) => (
+                    <SortableListItem
+                      key={li.id}
+                      listItem={li}
+                      displayWeightUnit={displayWeightUnit}
+                      onTogglePacked={onTogglePacked}
+                      onUpdateQuantity={onUpdateQuantity}
+                      onRemove={onRemoveItem}
+                      dragDisabled={dragDisabled}
+                    />
+                  ))}
+                </SortableContext>
+              ) : (
+                !addItemDropdownOpen && (
+                  <div className="px-4 py-3 text-sm text-gray-400 dark:text-gray-500 text-center">
+                    No items yet
+                  </div>
+                )
+              )}
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

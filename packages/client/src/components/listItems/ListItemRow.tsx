@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import type { ListItem, WeightUnit } from 'shared';
 import { useItemWeight } from '../../hooks/useWeightDisplay.js';
 
@@ -23,6 +24,7 @@ export function ListItemRow({
   isDragging,
   dragDisabled,
 }: ListItemRowProps) {
+  const navigate = useNavigate();
   const [showMenu, setShowMenu] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const { item } = listItem;
@@ -156,13 +158,22 @@ export function ListItemRow({
         </button>
 
         {showMenu && (
-          <div className="absolute right-0 top-full mt-1 w-40 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg z-10">
+          <div className="absolute right-0 top-full mt-1 w-40 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg z-10 overflow-hidden">
+            <button
+              onClick={() => {
+                setShowMenu(false);
+                navigate(`/items/${listItem.itemId}`);
+              }}
+              className="w-full text-left px-3 py-2 text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700"
+            >
+              Edit item
+            </button>
             <button
               onClick={() => {
                 setShowMenu(false);
                 onRemove(listItem.id);
               }}
-              className="w-full text-left px-3 py-2 text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"
+              className="w-full text-left px-3 py-2 text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20"
             >
               Remove from list
             </button>
