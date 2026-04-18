@@ -17,7 +17,7 @@ export function LandingPage() {
     <div className="min-h-[100dvh] bg-gray-50 dark:bg-gray-950">
       {/* Header */}
       <header className="flex items-center justify-between px-6 py-4 max-w-6xl mx-auto">
-        <span className="text-xl font-bold text-emerald-500">PackLight</span>
+        <Link to="/trips" className="text-xl font-bold text-emerald-500">PackLight</Link>
         <div className="flex items-center gap-4">
           <button
             onClick={toggleTheme}

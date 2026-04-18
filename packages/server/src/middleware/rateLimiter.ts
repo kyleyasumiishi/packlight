@@ -4,7 +4,7 @@ const isTest = process.env.NODE_ENV === 'test';
 
 export const globalLimiter = rateLimit({
   windowMs: 60_000,
-  limit: 1000,
+  limit: 100,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   message: { error: 'Too many requests, please try again later' },
