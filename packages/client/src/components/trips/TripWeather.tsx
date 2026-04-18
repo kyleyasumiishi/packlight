@@ -1,7 +1,12 @@
 import type { WeatherSummary } from 'shared';
+import { useTempUnit } from '../../hooks/useTempUnit.js';
 
 function cToF(c: number): number {
   return Math.round(c * 9 / 5 + 32);
+}
+
+function formatTemp(c: number, unit: 'F' | 'C'): string {
+  return unit === 'F' ? `${cToF(c)}°F` : `${Math.round(c)}°C`;
 }
 
 interface TripWeatherProps {
@@ -10,6 +15,8 @@ interface TripWeatherProps {
 }
 
 export function TripWeather({ weather, destination }: TripWeatherProps) {
+  const { tempUnit } = useTempUnit();
+
   if (!destination) return null;
 
   if (!weather) {
@@ -29,7 +36,7 @@ export function TripWeather({ weather, destination }: TripWeatherProps) {
       </div>
       <div className="flex items-baseline gap-3">
         <span className="text-lg font-semibold text-gray-900 dark:text-white">
-          {cToF(weather.tempMinC)}°F — {cToF(weather.tempMaxC)}°F
+          {formatTemp(weather.tempMinC, tempUnit)} — {formatTemp(weather.tempMaxC, tempUnit)}
         </span>
         {weather.precipitationMm > 0 && (
           <span className="text-sm text-gray-500 dark:text-gray-400">

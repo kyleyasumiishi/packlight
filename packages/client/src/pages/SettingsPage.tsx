@@ -13,6 +13,7 @@ import {
   exportAllTripsJson,
 } from '../api/export.js';
 import { useItemsPerPage, useTripsPerPage, type PerPageOption } from '../hooks/usePerPage.js';
+import { useTempUnit } from '../hooks/useTempUnit.js';
 
 const PER_PAGE_OPTIONS: { value: PerPageOption; label: string }[] = [
   { value: 25, label: '25' },
@@ -38,6 +39,7 @@ export function SettingsPage() {
   // Per-page settings
   const { perPage: itemsPerPage, setPerPage: setItemsPerPage } = useItemsPerPage();
   const { perPage: tripsPerPage, setPerPage: setTripsPerPage } = useTripsPerPage();
+  const { tempUnit, setTempUnit } = useTempUnit();
 
   // Account deletion state
   const [showDeleteAccount, setShowDeleteAccount] = useState(false);
@@ -168,6 +170,34 @@ export function SettingsPage() {
                   <option key={String(opt.value)} value={String(opt.value)}>{opt.label}</option>
                 ))}
               </select>
+            </div>
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-medium text-gray-900 dark:text-white">Temperature unit</p>
+                <p className="text-xs text-gray-500 dark:text-gray-500">Unit for weather temperatures on trip pages</p>
+              </div>
+              <div className="flex rounded-lg border border-gray-300 dark:border-gray-700 overflow-hidden">
+                <button
+                  onClick={() => setTempUnit('F')}
+                  className={`px-3 py-1.5 text-sm font-medium transition-colors ${
+                    tempUnit === 'F'
+                      ? 'bg-emerald-500 text-white'
+                      : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700'
+                  }`}
+                >
+                  °F
+                </button>
+                <button
+                  onClick={() => setTempUnit('C')}
+                  className={`px-3 py-1.5 text-sm font-medium transition-colors ${
+                    tempUnit === 'C'
+                      ? 'bg-emerald-500 text-white'
+                      : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-700'
+                  }`}
+                >
+                  °C
+                </button>
+              </div>
             </div>
           </div>
         </div>
