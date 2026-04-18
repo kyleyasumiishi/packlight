@@ -169,6 +169,36 @@ describe('List item routes', () => {
       expect(res3.body.data.sortOrder).toBe(2);
     });
 
+    it('adding to Uncategorized does not modify sectionId of items in other sections', async () => {
+      const sectionId = await createTestSection(authCookie, tripId, listId, 'Clothes');
+      const laptopId = await createTestItem(authCookie, 'Laptop');
+      const newItemId = await createTestItem(authCookie, 'New Item');
+
+      // Add Laptop to Clothes section
+      const addRes = await request(app)
+        .post(addToListUrl(tripId, listId))
+        .set('Cookie', authCookie)
+        .send({ itemId: laptopId, sectionId });
+
+      const laptopListItemId = addRes.body.data.id;
+      expect(addRes.body.data.sectionId).toBe(sectionId);
+
+      // Add new item to Uncategorized (sectionId = null)
+      await request(app)
+        .post(addToListUrl(tripId, listId))
+        .set('Cookie', authCookie)
+        .send({ itemId: newItemId, sectionId: null });
+
+      // Verify Laptop is still in Clothes
+      const laptopRow = db
+        .select()
+        .from(listItems)
+        .where(eq(listItems.id, laptopListItemId))
+        .get();
+
+      expect(laptopRow!.sectionId).toBe(sectionId);
+    });
+
     it('returns 404 for item not owned by user', async () => {
       // Register second user and create item
       const res2 = await request(app)

@@ -46,19 +46,6 @@ import { AddItemDropdown } from '../components/listItems/AddItemDropdown.js';
 import { SortControls, type SortMode } from '../components/lists/SortControls.js';
 import { computeSectionWeight, computeListWeight } from '../hooks/useWeightDisplay.js';
 
-// Helper: find which section an item belongs to in current state
-function findSectionForItem(
-  itemId: string,
-  itemsBySection: Map<number | null, ListItem[]>,
-): number | null | undefined {
-  for (const [sectionId, items] of itemsBySection) {
-    if (items.some((li) => String(li.id) === itemId)) {
-      return sectionId;
-    }
-  }
-  return undefined; // not found
-}
-
 // Helper: sort items within a section by the active sort mode
 function sortItems(items: ListItem[], mode: SortMode): ListItem[] {
   if (mode === 'manual') return items;
@@ -135,7 +122,7 @@ export function ListDetailPage() {
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 5 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
@@ -393,44 +380,10 @@ export function ListDetailPage() {
     }
   }
 
-  function handleDragOver(event: DragOverEvent) {
-    const { active, over } = event;
-    if (!over || dragDisabled) return;
-
-    const activeId = String(active.id);
-    const overId = String(over.id);
-
-    // Only handle item drags, not section drags
-    if (activeId.startsWith('section-')) return;
-
-    // Determine source and destination sections
-    const sourceSectionId = findSectionForItem(activeId, itemsBySection);
-    if (sourceSectionId === undefined) return;
-
-    let destSectionId: number | null | undefined;
-
-    if (overId.startsWith('droppable-section-')) {
-      // Hovering over an empty section's droppable area
-      destSectionId = parseInt(overId.replace('droppable-section-', ''), 10);
-      if (overId === 'droppable-section-null') destSectionId = null;
-    } else if (overId.startsWith('section-')) {
-      // Ignore — we don't want items to interact with section drag handles
-      return;
-    } else {
-      // Hovering over another item
-      destSectionId = findSectionForItem(overId, itemsBySection);
-    }
-
-    if (destSectionId === undefined) return;
-    if (sourceSectionId === destSectionId) return; // same section — handled by onDragEnd
-
-    // Cross-section move: optimistically move the item
-    const activeNumId = parseInt(activeId, 10);
-    setListItemsData((prev) =>
-      prev.map((item) =>
-        item.id === activeNumId ? { ...item, sectionId: destSectionId as number | null } : item,
-      ),
-    );
+  function handleDragOver(_event: DragOverEvent) {
+    // No optimistic state mutation — cross-section moves are handled entirely
+    // in handleDragEnd. The DragOverlay provides visual feedback during the drag.
+    // This avoids state corruption when items pass over sections mid-drag.
   }
 
   async function handleDragEnd(event: DragEndEvent) {
@@ -533,8 +486,6 @@ export function ListDetailPage() {
       }
     } else {
       // Cross-section: build updates for BOTH source and destination sections
-      // The item has already been moved to destSectionId in onDragOver optimistically.
-      // We need to tell the server about both sections.
       const updates: { id: number; sectionId: number | null; sortOrder: number }[] = [];
 
       // Source section: all items except the moved one (it left)
