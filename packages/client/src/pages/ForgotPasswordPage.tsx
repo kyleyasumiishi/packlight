@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext.js';
+import { PackLightLogo } from '../components/ui/PackLightLogo.js';
 
 export function ForgotPasswordPage() {
   const { forgotPassword } = useAuth();
@@ -25,7 +26,7 @@ export function ForgotPasswordPage() {
   return (
     <div className="min-h-[100dvh] flex flex-col items-center justify-center px-4 bg-gray-50 dark:bg-gray-950">
       <div className="w-full max-w-sm">
-        <Link to="/trips" className="block text-center text-2xl font-bold text-emerald-500 mb-8">PackLight</Link>
+        <Link to="/trips" className="flex justify-center mb-8"><PackLightLogo textSize="text-2xl" iconSize="h-7 w-7" /></Link>
 
         <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 p-6">
           <h1 className="text-xl font-semibold text-gray-900 dark:text-white mb-2">Reset password</h1>

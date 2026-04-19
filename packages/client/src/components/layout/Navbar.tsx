@@ -1,6 +1,7 @@
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext.js';
 import { useTheme } from '../../contexts/ThemeContext.js';
+import { PackLightLogo } from '../ui/PackLightLogo.js';
 
 export function Navbar() {
   const { user, logout } = useAuth();
@@ -15,8 +16,8 @@ export function Navbar() {
   return (
     <nav className="hidden md:flex items-center justify-between px-6 py-3 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-800">
       <div className="flex items-center gap-8">
-        <Link to="/trips" className="text-lg font-bold text-emerald-500">
-          PackLight
+        <Link to="/trips">
+          <PackLightLogo />
         </Link>
         {user && (
           <div className="flex items-center gap-6">

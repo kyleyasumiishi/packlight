@@ -1,0 +1,1 @@
+ALTER TABLE `packing_lists` ADD `weight_target_lb` real DEFAULT 15 NOT NULL;

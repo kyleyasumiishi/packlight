@@ -1,6 +1,7 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { useTheme } from '../contexts/ThemeContext.js';
 import { useAuth } from '../contexts/AuthContext.js';
+import { PackLightLogo } from '../components/ui/PackLightLogo.js';
 
 export function LandingPage() {
   const { theme, toggleTheme } = useTheme();
@@ -17,7 +18,7 @@ export function LandingPage() {
     <div className="min-h-[100dvh] bg-gray-50 dark:bg-gray-950">
       {/* Header */}
       <header className="flex items-center justify-between px-6 py-4 max-w-6xl mx-auto">
-        <Link to="/trips" className="text-xl font-bold text-emerald-500">PackLight</Link>
+        <Link to="/trips"><PackLightLogo textSize="text-xl" /></Link>
         <div className="flex items-center gap-4">
           <button
             onClick={toggleTheme}
