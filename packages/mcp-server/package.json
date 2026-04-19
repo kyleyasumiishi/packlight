@@ -4,9 +4,16 @@
   "private": true,
   "type": "module",
   "main": "dist/server.js",
+  "types": "dist/server.d.ts",
   "exports": {
-    ".": "./dist/server.js",
-    "./api/client": "./dist/apiClient.js"
+    ".": {
+      "types": "./dist/server.d.ts",
+      "default": "./dist/server.js"
+    },
+    "./api/client": {
+      "types": "./dist/apiClient.d.ts",
+      "default": "./dist/apiClient.js"
+    }
   },
   "scripts": {
     "dev": "tsx src/index.ts",

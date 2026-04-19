@@ -1,0 +1,16 @@
+# flyctl launch added from .gitignore
+**/node_modules
+**/dist
+**/.env
+**/.env.local
+**/.DS_Store
+**/*.log
+**/packlight.db
+**/packlight-test.db
+**/*.db-shm
+**/*.db-wal
+**/.claude
+**/FUTURE_IDEAS.md
+**/vibecodenotes.md
+**/PackLight_PROJECT_SPEC_Final.md
+fly.toml
