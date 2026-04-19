@@ -1,10 +1,15 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import * as matchers from '@testing-library/jest-dom/matchers';
+expect.extend(matchers);
+import { render, screen, cleanup } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { DndContext } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import type { ListItem } from 'shared';
 import { SortableListItem } from '../components/listItems/SortableListItem.js';
+
+afterEach(cleanup);
 
 function makeListItem(overrides: Partial<Omit<ListItem, 'item'>> = {}): ListItem {
   return {
@@ -37,16 +42,18 @@ function makeListItem(overrides: Partial<Omit<ListItem, 'item'>> = {}): ListItem
 
 function renderWithDnd(ui: React.ReactElement) {
   return render(
-    <DndContext>
-      <SortableContext items={['1']} strategy={verticalListSortingStrategy}>
-        {ui}
-      </SortableContext>
-    </DndContext>,
+    <MemoryRouter>
+      <DndContext>
+        <SortableContext items={['1']} strategy={verticalListSortingStrategy}>
+          {ui}
+        </SortableContext>
+      </DndContext>
+    </MemoryRouter>,
   );
 }
 
 describe('SortableListItem', () => {
-  it('renders ListItemRow with drag handle', () => {
+  it('renders item name and weight', () => {
     renderWithDnd(
       <SortableListItem
         listItem={makeListItem()}
@@ -58,10 +65,10 @@ describe('SortableListItem', () => {
     );
 
     expect(screen.getByText('Test Item')).toBeInTheDocument();
-    expect(screen.getByLabelText('Drag to reorder item')).toBeInTheDocument();
+    expect(screen.getByText('100 g')).toBeInTheDocument();
   });
 
-  it('drag handle has correct aria attributes for accessibility', () => {
+  it('renders checkbox for packed state', () => {
     renderWithDnd(
       <SortableListItem
         listItem={makeListItem()}
@@ -72,12 +79,12 @@ describe('SortableListItem', () => {
       />,
     );
 
-    const handle = screen.getByLabelText('Drag to reorder item');
-    expect(handle.tagName).toBe('BUTTON');
-    expect(handle).not.toHaveAttribute('tabindex', '-1');
+    const checkbox = screen.getByLabelText('Mark Test Item as packed');
+    expect(checkbox).toBeInTheDocument();
+    expect(checkbox).not.toBeChecked();
   });
 
-  it('disables drag handle when dragDisabled is true', () => {
+  it('shows item actions menu button', () => {
     renderWithDnd(
       <SortableListItem
         listItem={makeListItem()}
@@ -85,11 +92,9 @@ describe('SortableListItem', () => {
         onTogglePacked={vi.fn()}
         onUpdateQuantity={vi.fn()}
         onRemove={vi.fn()}
-        dragDisabled
       />,
     );
 
-    const handle = screen.getByLabelText('Drag to reorder item');
-    expect(handle).toHaveAttribute('tabindex', '-1');
+    expect(screen.getByLabelText('Item actions')).toBeInTheDocument();
   });
 });

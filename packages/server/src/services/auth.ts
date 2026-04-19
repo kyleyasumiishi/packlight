@@ -6,7 +6,9 @@ const SALT_ROUNDS = 12;
 export const COOKIE_NAME = 'packlight_token';
 
 function getJwtSecret(): string {
-  return process.env.JWT_SECRET || 'packlight-dev-secret';
+  const secret = process.env.JWT_SECRET;
+  if (!secret) throw new Error('JWT_SECRET environment variable is required');
+  return secret;
 }
 
 export async function hashPassword(password: string): Promise<string> {

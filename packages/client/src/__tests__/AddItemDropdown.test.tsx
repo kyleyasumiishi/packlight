@@ -1,6 +1,10 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import * as matchers from '@testing-library/jest-dom/matchers';
+expect.extend(matchers);
+import { render, screen, waitFor, cleanup } from '@testing-library/react';
+import { afterEach } from 'vitest';
+afterEach(cleanup);
 import userEvent from '@testing-library/user-event';
 import { AddItemDropdown } from '../components/listItems/AddItemDropdown.js';
 
