@@ -1,10 +1,30 @@
 import { Outlet, NavLink } from 'react-router-dom';
 import { Navbar } from './Navbar.js';
+import { useOnlineStatus } from '../../hooks/useOnlineStatus.js';
 
 export function AppShell() {
+  const { isOnline, pendingCount, syncing } = useOnlineStatus();
+
   return (
     <div className="min-h-[100dvh] flex flex-col">
       <Navbar />
+
+      {/* Offline banner */}
+      {!isOnline && (
+        <div className="bg-yellow-50 dark:bg-yellow-900/20 border-b border-yellow-200 dark:border-yellow-800 px-4 py-2 text-center text-sm text-yellow-800 dark:text-yellow-200">
+          You're offline — showing cached data
+        </div>
+      )}
+
+      {/* Pending sync indicator */}
+      {isOnline && pendingCount > 0 && (
+        <div className="bg-blue-50 dark:bg-blue-900/20 border-b border-blue-200 dark:border-blue-800 px-4 py-2 text-center text-sm text-blue-800 dark:text-blue-200">
+          {syncing
+            ? 'Syncing offline changes...'
+            : `${pendingCount} offline ${pendingCount === 1 ? 'change' : 'changes'} pending sync`}
+        </div>
+      )}
+
       <main className="flex-1">
         <Outlet />
       </main>

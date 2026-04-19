@@ -1,5 +1,6 @@
 import type { ListItem, AddToListInput, UpdateListItemInput, ReorderListItemsInput } from 'shared';
-import { client } from '../utils/client.js';
+import { client, isNetworkError } from '../utils/client.js';
+import { enqueue } from '../utils/offlineQueue.js';
 
 export async function getListItems(tripId: string, listId: string): Promise<ListItem[]> {
   const res = await client<{ data: ListItem[] }>(
@@ -29,14 +30,24 @@ export async function updateListItem(
   listItemId: number,
   input: UpdateListItemInput,
 ): Promise<ListItem> {
-  const res = await client<{ data: ListItem }>(
-    `/api/trips/${tripId}/lists/${listId}/list-items/${listItemId}`,
-    {
+  const endpoint = `/api/trips/${tripId}/lists/${listId}/list-items/${listItemId}`;
+  const body = JSON.stringify(input);
+
+  try {
+    const res = await client<{ data: ListItem }>(endpoint, {
       method: 'PUT',
-      body: JSON.stringify(input),
-    },
-  );
-  return res.data;
+      body,
+    });
+    return res.data;
+  } catch (err) {
+    // Queue packed toggles for offline sync — the UI already updated optimistically
+    if (isNetworkError(err) && input.isPacked !== undefined) {
+      enqueue(endpoint, 'PUT', body);
+      // Return a stub so the optimistic UI stays in place
+      return { id: listItemId } as ListItem;
+    }
+    throw err;
+  }
 }
 
 export async function removeFromList(
