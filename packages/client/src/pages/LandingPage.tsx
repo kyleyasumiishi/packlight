@@ -43,10 +43,10 @@ export function LandingPage() {
       {/* Hero */}
       <section className="px-6 pt-20 pb-16 max-w-4xl mx-auto text-center">
         <h1 className="text-4xl sm:text-5xl font-bold text-gray-900 dark:text-white mb-6">
-          Pack smarter.<br />Travel lighter.
+          The packing list<br />built for one-bag travelers.
         </h1>
         <p className="text-lg text-gray-600 dark:text-gray-400 mb-10 max-w-2xl mx-auto">
-          The packing list manager built for one-bag travelers. Organize your gear, track weights, get weather-aware context for every trip, and never overpack again.
+          Track every gram. Get weather-aware context for each trip. Never overpack again.
         </p>
         <Link to="/register" className="inline-block px-8 py-3 rounded-lg bg-emerald-500 text-white text-lg font-medium hover:bg-emerald-600 transition-colors">
           Get started — it's free
